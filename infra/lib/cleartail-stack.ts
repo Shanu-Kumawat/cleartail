@@ -44,7 +44,7 @@ export class ClearTailStack extends cdk.Stack {
     super(scope, id, props);
 
     const repoRoot = path.resolve(__dirname, "..", "..");
-    const useCloudFront = this.node.tryGetContext("useCloudFront") !== "false";
+    const useCloudFront = this.node.tryGetContext("useCloudFront") === "true";
 
     // 1. DynamoDB Single-Table (METAR snapshots, Tail chains, GateHold watches, Cedar audit, Polly cache)
     this.table = new dynamodb.Table(this, "ClearTailTable", {
@@ -355,9 +355,7 @@ export class ClearTailStack extends cdk.Stack {
 
     const avpPolicy = new iam.PolicyStatement({
       actions: ["verifiedpermissions:IsAuthorized"],
-      resources: [
-        `arn:aws:verifiedpermissions:${this.region}:${this.account}:policy-store/${this.policyStore.attrPolicyStoreId}`,
-      ],
+      resources: [this.policyStore.attrArn],
     });
     workflowApiFn.addToRolePolicy(avpPolicy);
     cascadeApiFn.addToRolePolicy(avpPolicy);

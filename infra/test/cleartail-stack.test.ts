@@ -59,11 +59,16 @@ describe("ClearTailStack security, Step Functions, Cedar & new-project guardrail
     template.resourceCountIs("AWS::VerifiedPermissions::Policy", 7);
   });
 
-  it("provisions CloudFront distribution, CloudWatch Dashboard, and silent-ingest Alarm", () => {
-    template.resourceCountIs("AWS::CloudFront::Distribution", 1);
+  it("provisions CloudWatch Dashboard, silent-ingest Alarm, and optional CloudFront OAC", () => {
     template.resourceCountIs("AWS::CloudWatch::Dashboard", 1);
     template.hasResourceProperties("AWS::CloudWatch::Alarm", {
       TreatMissingData: "breaching",
     });
+
+    const cfApp = new cdk.App({ context: { useCloudFront: "true" } });
+    const cfStack = new ClearTailStack(cfApp, "TestCloudFrontStack", {
+      env: { account: "111122223333", region: "ap-southeast-2" },
+    });
+    Template.fromStack(cfStack).resourceCountIs("AWS::CloudFront::Distribution", 1);
   });
 });
