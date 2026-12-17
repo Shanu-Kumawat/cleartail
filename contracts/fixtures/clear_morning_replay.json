@@ -1,0 +1,31 @@
+{
+  "replay_id": "clear_morning",
+  "label": "Clear Winter Morning (Baseline — ClearTail Stays Quiet)",
+  "source": "REPLAY_ARCHIVE",
+  "airports": {
+    "VIDP": {
+      "raw_metar": "VIDP 180330Z 29008KT 4000 HZ NSC 13/07 Q1017",
+      "rvr_m": 4000,
+      "visibility_m": 4000,
+      "temp_c": 13,
+      "dewpoint_c": 7,
+      "fog_lift_ist": null
+    },
+    "VOHS": {
+      "raw_metar": "VOHS 180330Z 09006KT 6000 NSC 23/14 Q1016",
+      "rvr_m": 6000,
+      "visibility_m": 6000,
+      "temp_c": 23,
+      "dewpoint_c": 14,
+      "fog_lift_ist": null
+    },
+    "VOBL": {
+      "raw_metar": "VOBL 180330Z 08005KT 9999 FEW025 25/13 Q1015",
+      "rvr_m": 10000,
+      "visibility_m": 10000,
+      "temp_c": 25,
+      "dewpoint_c": 13,
+      "fog_lift_ist": null
+    }
+  }
+}

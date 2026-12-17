@@ -1,0 +1,80 @@
+openapi: 3.1.0
+info:
+  title: ClearTail API
+  version: 0.1.0
+  description: Deterministic winter fog-cascade predictor, GateHold Step Functions controller, and Cedar-guarded Strands co-pilot.
+paths:
+  /v1/health:
+    get:
+      summary: Service health & region check
+      responses:
+        "200":
+          description: OK
+  /v1/airports:
+    get:
+      summary: Latest METAR/RVR and LVP status across 11 Indian airports
+      parameters:
+        - name: mode
+          in: query
+          schema:
+            type: string
+            enum: [live, delhi_meltdown, clear_morning]
+            default: live
+      responses:
+        "200":
+          description: Airport visibility snapshot list
+  /v1/cascade:
+    get:
+      summary: Compute 3-hop upstream tail cascade for a flight
+      parameters:
+        - name: flight
+          in: query
+          required: true
+          schema:
+            type: string
+            example: 6E-214
+        - name: mode
+          in: query
+          schema:
+            type: string
+            enum: [live, delhi_meltdown, clear_morning]
+            default: delhi_meltdown
+      responses:
+        "200":
+          description: 3-hop tail lineage, LVP queue breakdown, and fog-isolated alternatives
+  /v1/gatehold:
+    post:
+      summary: Start a Step Functions GateHold watch for a flight
+      responses:
+        "201":
+          description: GateHold execution started
+  /v1/gatehold/{holdId}/decision:
+    post:
+      summary: Submit human decision (switch, keep, notify_family) releasing Gate 2 waitForTaskToken
+      parameters:
+        - name: holdId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Decision applied after Cedar verification
+  /v1/copilot:
+    post:
+      summary: Ask the Strands Agent co-pilot in English or Hindi (with Cedar policy check)
+      responses:
+        "200":
+          description: Fact-verified explanation + Cedar ALLOW/DENY trace
+  /v1/audit:
+    get:
+      summary: Recent Cedar ALLOW/DENY policy decisions and measured CloudWatch/cost stats
+      responses:
+        "200":
+          description: Audit ledger
+  /v1/voice:
+    post:
+      summary: Synthesize or return cached Amazon Polly Kajal (hi-IN / en-IN) alert audio URL
+      responses:
+        "200":
+          description: Presigned S3 MP3 URL

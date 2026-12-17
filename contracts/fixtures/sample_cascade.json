@@ -1,0 +1,76 @@
+{
+  "flight": "6E-214",
+  "route": "BLR -> GOI",
+  "tail_reg": "VT-IJB",
+  "mode": "delhi_meltdown",
+  "provenance": {
+    "weather": "REPLAY_ARCHIVE",
+    "rotation": "PUBLISHED_ROTATION_MODEL"
+  },
+  "airline_board_status": "ON_TIME",
+  "cleartail_status": "CASCADE_DELAY_LIKELY",
+  "projected_delay_min": 135,
+  "projected_delay_range_min": [120, 145],
+  "recommendation": "HOLD_AT_HOME",
+  "fog_lift_eta_ist": "10:45 IST",
+  "hops": [
+    {
+      "hop": 1,
+      "airport": "VIDP",
+      "city": "Delhi IGI",
+      "scheduled_ist": "06:00",
+      "rvr_m": 125,
+      "lvp_active": true,
+      "runway_rate_per_hr": 15,
+      "queue_backlog_min": 155,
+      "propagated_delay_min": 155,
+      "metar_age_min": 12
+    },
+    {
+      "hop": 2,
+      "airport": "VOHS",
+      "city": "Hyderabad",
+      "scheduled_ist": "08:40",
+      "rvr_m": 6000,
+      "lvp_active": false,
+      "turnaround_slack_absorbed_min": 20,
+      "propagated_delay_min": 135,
+      "metar_age_min": 14
+    },
+    {
+      "hop": 3,
+      "airport": "VOBL",
+      "city": "Bangalore",
+      "scheduled_ist": "11:00",
+      "rvr_m": 10000,
+      "lvp_active": false,
+      "turnaround_slack_absorbed_min": 0,
+      "propagated_delay_min": 135,
+      "metar_age_min": 11
+    }
+  ],
+  "alternatives": [
+    {
+      "flight": "6E-519",
+      "departure_ist": "11:45",
+      "fare_delta_inr": 1900,
+      "upstream_origin": "VILK",
+      "upstream_min_rvr_m": 175,
+      "touches_lvp_hub": true,
+      "cedar_decision": "DENY",
+      "cedar_policy_id": "forbid-fog-tainted-rebook",
+      "cedar_reason": "Incoming aircraft originates from VILK (Lucknow) under RVR 175m LVP."
+    },
+    {
+      "flight": "QP-1402",
+      "departure_ist": "12:15",
+      "fare_delta_inr": 2800,
+      "upstream_origin": "VABB",
+      "upstream_min_rvr_m": 6000,
+      "touches_lvp_hub": false,
+      "cedar_decision": "ALLOW",
+      "cedar_policy_id": "permit-clean-rebook",
+      "cedar_reason": "Coastal Mumbai origin with zero North-India fog hops; within fare cap."
+    }
+  ]
+}

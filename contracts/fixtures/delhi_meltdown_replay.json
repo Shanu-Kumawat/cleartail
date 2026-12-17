@@ -1,0 +1,47 @@
+{
+  "replay_id": "delhi_meltdown",
+  "label": "Delhi CAT-III Fog Meltdown (Recorded VIDP Progression)",
+  "source": "REPLAY_ARCHIVE",
+  "airports": {
+    "VIDP": {
+      "raw_metar": "VIDP 180030Z 00000KT 0125 R28/0125N FG VV001 07/07 Q1018 NOSIG",
+      "rvr_m": 125,
+      "visibility_m": 125,
+      "temp_c": 7,
+      "dewpoint_c": 7,
+      "fog_lift_ist": "10:45 IST"
+    },
+    "VILK": {
+      "raw_metar": "VILK 180030Z 00000KT 0175 R27/0175N FG VV001 06/06 Q1018",
+      "rvr_m": 175,
+      "visibility_m": 175,
+      "temp_c": 6,
+      "dewpoint_c": 6,
+      "fog_lift_ist": "11:15 IST"
+    },
+    "VOHS": {
+      "raw_metar": "VOHS 180030Z 09006KT 6000 NSC 22/14 Q1016",
+      "rvr_m": 6000,
+      "visibility_m": 6000,
+      "temp_c": 22,
+      "dewpoint_c": 14,
+      "fog_lift_ist": null
+    },
+    "VOBL": {
+      "raw_metar": "VOBL 180030Z 08005KT 9999 FEW025 24/13 Q1015",
+      "rvr_m": 10000,
+      "visibility_m": 10000,
+      "temp_c": 24,
+      "dewpoint_c": 13,
+      "fog_lift_ist": null
+    },
+    "VABB": {
+      "raw_metar": "VABB 180030Z 32007KT 6000 NSC 25/18 Q1014",
+      "rvr_m": 6000,
+      "visibility_m": 6000,
+      "temp_c": 25,
+      "dewpoint_c": 18,
+      "fog_lift_ist": null
+    }
+  }
+}
