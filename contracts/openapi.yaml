@@ -48,6 +48,30 @@ paths:
       responses:
         "201":
           description: GateHold execution started
+  /v1/gatehold/{holdId}:
+    get:
+      summary: Read live GateHold status, active gate flags, Cedar result, and event timeline
+      parameters:
+        - name: holdId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Live GateHold state
+  /v1/gatehold/{holdId}/recovery:
+    post:
+      summary: Release Gate 1 (WaitForWheelUp) waitForTaskToken with telemetry or demo replay payload
+      parameters:
+        - name: holdId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Gate 1 task token released
   /v1/gatehold/{holdId}/decision:
     post:
       summary: Submit human decision (switch, keep, notify_family) releasing Gate 2 waitForTaskToken

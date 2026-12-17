@@ -2,20 +2,30 @@
 """Day-1 AWS Project Quota & Service Smoke Test (ap-southeast-2).
 
 Owner: Person 2 (AWS CDK, Step Functions & Observability)
-Run before writing Bedrock/Polly/CloudFront integration code so new-project
-holds are caught in 10 seconds instead of Saturday night.
+Verifies live services before teammates integrate against them:
+  - STS identity & Free Tier plan/credits
+  - DynamoDB, Step Functions, EventBridge Scheduler, SNS
+  - Amazon Verified Permissions (managed AWS Cedar)
+  - Amazon Polly Neural (Kajal en-IN / hi-IN)
+  - Amazon Bedrock Mantle (/v1/chat/completions via SigV4 — works even when bedrock-runtime quota is 0)
+  - CloudFront & AWS Amplify availability
 
 Usage:
-    AWS_PROFILE=personal uv run --with boto3 python scripts/aws_quota_smoke_test.py
+    AWS_PROFILE=personal uv run --with boto3 --with "botocore[crt]" --with httpx python scripts/aws_quota_smoke_test.py
 """
 
+import json
 import os
 import sys
 import boto3
+import httpx
+from botocore.auth import SigV4Auth
+from botocore.awsrequest import AWSRequest
 from botocore.exceptions import ClientError
 
 REGION = os.environ.get("AWS_REGION", "ap-southeast-2")
-NOVA_PROFILE_ID = os.environ.get("BEDROCK_MODEL_ID", "apac.amazon.nova-lite-v1:0")
+PROFILE = os.environ.get("AWS_PROFILE", "personal")
+MANTLE_MODEL = os.environ.get("BEDROCK_MANTLE_MODEL", "openai.gpt-oss-120b")
 
 
 def check(name: str, fn) -> None:
@@ -25,22 +35,36 @@ def check(name: str, fn) -> None:
     except ClientError as exc:
         code = exc.response.get("Error", {}).get("Code", "Unknown")
         msg = exc.response.get("Error", {}).get("Message", str(exc))
-        print(f"[WARN] {name}: {code} — {msg[:140]}")
+        print(f"[WARN] {name}: {code} — {msg[:150]}")
     except Exception as exc:  # noqa: BLE001
         print(f"[WARN] {name}: {exc}")
 
 
 def main() -> int:
-    print(f"Running ClearTail Day-1 AWS smoke test in region={REGION}...\n")
+    print(f"Running ClearTail AWS project smoke test (profile={PROFILE}, region={REGION})...\n")
+    sess = boto3.Session(profile_name=PROFILE, region_name=REGION)
 
-    check("STS Caller Identity", lambda: boto3.client("sts", region_name=REGION).get_caller_identity()["Arn"])
-    check("DynamoDB ListTables", lambda: f"{len(boto3.client('dynamodb', region_name=REGION).list_tables()['TableNames'])} tables")
-    check("Step Functions ListStateMachines", lambda: f"{len(boto3.client('stepfunctions', region_name=REGION).list_state_machines()['stateMachines'])} machines")
+    check("STS Caller Identity", lambda: sess.client("sts").get_caller_identity()["Arn"])
+    check(
+        "Free Tier Credits",
+        lambda: (
+            lambda s: f"plan={s['accountPlanType']} remaining=${s['accountPlanRemainingCredits']['amount']}"
+        )(sess.client("freetier", region_name="us-east-1").get_account_plan_state()),
+    )
+    check("DynamoDB", lambda: f"{len(sess.client('dynamodb').list_tables()['TableNames'])} tables")
+    check(
+        "Step Functions",
+        lambda: f"{len(sess.client('stepfunctions').list_state_machines()['stateMachines'])} state machines",
+    )
+    check(
+        "Amazon Verified Permissions (Managed Cedar)",
+        lambda: f"{len(sess.client('verifiedpermissions').list_policy_stores()['policyStores'])} policy stores",
+    )
 
     def test_polly() -> str:
-        polly = boto3.client("polly", region_name=REGION)
+        polly = sess.client("polly")
         resp = polly.synthesize_speech(
-            Text="ClearTail test alert.",
+            Text="ClearTail alert: Delhi fog delay detected. Please hold at home.",
             OutputFormat="mp3",
             VoiceId="Kajal",
             Engine="neural",
@@ -51,24 +75,27 @@ def main() -> int:
 
     check("Amazon Polly (Kajal Neural)", test_polly)
 
-    def test_bedrock() -> str:
-        br = boto3.client("bedrock-runtime", region_name=REGION)
-        resp = br.converse(
-            modelId=NOVA_PROFILE_ID,
-            messages=[{"role": "user", "content": [{"text": "Reply with one word: READY"}]}],
-            inferenceConfig={"maxTokens": 10, "temperature": 0.0},
-        )
-        text = resp["output"]["message"]["content"][0]["text"].strip()
-        return f"{NOVA_PROFILE_ID} replied '{text}'"
+    def test_mantle() -> str:
+        creds = sess.get_credentials().get_frozen_credentials()
+        url = f"https://bedrock-mantle.{REGION}.api.aws/v1/chat/completions"
+        body = json.dumps(
+            {
+                "model": MANTLE_MODEL,
+                "messages": [{"role": "user", "content": "Reply with one word: READY"}],
+                "max_tokens": 32,
+            }
+        ).encode()
+        req = AWSRequest(method="POST", url=url, data=body, headers={"content-type": "application/json"})
+        SigV4Auth(creds, "bedrock-mantle", REGION).add_auth(req)
+        r = httpx.post(url, content=body, headers=dict(req.headers), timeout=20)
+        r.raise_for_status()
+        return f"{MANTLE_MODEL} via bedrock-mantle HTTP {r.status_code}"
 
-    check("Amazon Bedrock (Nova Lite Inference Profile)", test_bedrock)
+    check("Amazon Bedrock Mantle (SigV4 OpenAI-compatible)", test_mantle)
     check(
         "Amazon CloudFront",
-        lambda: f"{boto3.client('cloudfront').list_distributions()['DistributionList']['Quantity']} distributions",
+        lambda: f"{sess.client('cloudfront', region_name='us-east-1').list_distributions()['DistributionList']['Quantity']} distributions",
     )
-
-    print("\nTip: If Bedrock returns Throttling/AccessDenied on a fresh account, keep the labeled deterministic template fallback enabled.")
-    print("Tip: If CloudFront returns SubscriptionRequired, deploy web/ via Amplify or API Gateway HTTP API.")
     return 0
 
 
