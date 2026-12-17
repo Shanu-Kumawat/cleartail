@@ -13,10 +13,12 @@ documentation.
 - The schema and policy set are aligned to the live `ClearTail::` namespace and
   the request shape used by the deployed Amazon Verified Permissions policy
   store and GateHold workflow.
-- Local Cedar tests pass: **69 passed** (`policies/tests`).
-- The fail-closed Verified Permissions adapter, DynamoDB audit writer, and
-  combined policy gate live in `lambdas/cascade_api/` and pass their own mocked
-  tests.
+- Local Cedar tests pass: **69 passed** (`policies/tests`). Together with the
+  mocked cascade API and voice tests the local suite is **401 passed**.
+- The fail-closed Verified Permissions adapter, deterministic cascade engine
+  wiring, Mantle copilot + fact verifier, DynamoDB audit writer/reader, and
+  Polly voice handler live in `lambdas/cascade_api/` and `lambdas/polly_voice/`
+  with mocked tests.
 - **Coordination still pending:** the live policy store was last deployed with
   Person 2's older statement set (1 broad permit + 6 forbids). Person 2 must
   redeploy the statements below and expose the generated policy IDs so the
@@ -140,9 +142,9 @@ python3 -m venv .venv
 ```
 
 CI note: `.github/workflows/ci.yml` currently runs `pytest policies/tests/`
-without installing `cedarpy` (Person 2 owns `.github/`). It also does not yet
-run `lambdas/cascade_api/tests/`. Person 2 needs to add `cedarpy` and run the
-cascade API tests.
+without installing `cedarpy` or running the Lambda tests (Person 2 owns
+`.github/`). Person 2 needs to install `cedarpy==4.12.2` and run
+`pytest policies/tests lambdas/cascade_api/tests lambdas/polly_voice/tests`.
 
 ## Demonstration: VILK DENY → VABB ALLOW (recommendation only)
 
@@ -185,14 +187,22 @@ with reason `AUDIT_WRITE_FAILED`; no side effect proceeds unaudited.
    time as a single source of truth). The live store currently has the older
    set with a broad permit.
 2. **Expose generated policy IDs:** inject `CEDAR_POLICY_ID_MAP` into the
-   `cascade_api` (and any other Cedar-calling Lambda) environment so audit and
-   UI reason codes are stable logical IDs.
+   `cascade_api` and `polly_voice` environments so audit and UI reason codes
+   are stable logical IDs.
 3. **CI:** install `cedarpy==4.12.2` and run
-   `pytest policies/tests lambdas/cascade_api/tests`.
-4. **Packaging:** confirm how `strands-agents` (if used by the copilot) will be
-   bundled in the shared layer or Lambda asset. `boto3` is provided by the
-   Python 3.12 Lambda runtime; `httpx` is already in the shared layer. The
-   Cedar adapter itself only needs `boto3` at runtime; `cedarpy` is local-test
-   only.
+   `pytest policies/tests lambdas/cascade_api/tests lambdas/polly_voice/tests`.
+4. **Packaging:** the copilot uses a minimal SigV4 Bedrock Mantle client and
+   needs no `strands-agents` package in the Lambda bundle. Confirm the shared
+   layer still bundles `httpx`; `boto3` is provided by the Python 3.12 Lambda
+   runtime; `cedarpy` is local-test only.
 5. **Region:** all live resources target `ap-southeast-2` (Sydney), superseding
    the brief/playbook's `ap-south-1`.
+6. **Voice AVP grant:** add `verifiedpermissions:IsAuthorized` on the policy
+   store to `PollyVoiceFn` in `infra/lib/cleartail-stack.ts`. Until then family
+   SNS alerts fail closed (`POLICY_ENGINE_ERROR`); audio synthesis/caching
+   still works.
+7. **Live redeploy + smoke proof:** after redeploying the four permits/six
+   forbids and updated handlers, verify `/v1/cascade?flight=6E-214&mode=delhi_meltdown`
+   shows VILK alternative `6E-519` DENY (`forbid-fog-tainted-rebook`) and VABB
+   alternative `QP-1402` ALLOW (`permit-clean-rebook`), both audited, and
+   `/v1/voice` returns a Kajal MP3 URL.
