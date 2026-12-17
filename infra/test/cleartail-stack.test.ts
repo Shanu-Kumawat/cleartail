@@ -6,7 +6,7 @@ import { ClearTailStack } from "../lib/cleartail-stack";
 describe("ClearTailStack security & new-account guardrails", () => {
   const app = new cdk.App();
   const stack = new ClearTailStack(app, "TestClearTailStack", {
-    env: { account: "111122223333", region: "ap-south-1" },
+    env: { account: "111122223333", region: "ap-southeast-2" },
   });
   const template = Template.fromStack(stack);
 

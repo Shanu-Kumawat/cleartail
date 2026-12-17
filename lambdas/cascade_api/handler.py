@@ -26,7 +26,7 @@ def handler(event: dict, context: object) -> dict:
             {
                 "service": "cleartail-cascade-api",
                 "path": path,
-                "region": os.environ.get("AWS_REGION", "ap-south-1"),
+                "region": os.environ.get("AWS_REGION", "ap-southeast-2"),
                 "status": "stub_ok",
             }
         ),

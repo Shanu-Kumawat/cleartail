@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Day-1 AWS Account Quota & Service Smoke Test (ap-south-1).
+"""Day-1 AWS Project Quota & Service Smoke Test (ap-southeast-2).
 
 Owner: Person 2 (AWS CDK, Step Functions & Observability)
-Run before writing Bedrock/Polly/CloudFront integration code so new-account
+Run before writing Bedrock/Polly/CloudFront integration code so new-project
 holds are caught in 10 seconds instead of Saturday night.
 
 Usage:
-    uv run --with boto3 python scripts/aws_quota_smoke_test.py
+    AWS_PROFILE=personal uv run --with boto3 python scripts/aws_quota_smoke_test.py
 """
 
 import os
@@ -14,7 +14,7 @@ import sys
 import boto3
 from botocore.exceptions import ClientError
 
-REGION = os.environ.get("AWS_REGION", "ap-south-1")
+REGION = os.environ.get("AWS_REGION", "ap-southeast-2")
 NOVA_PROFILE_ID = os.environ.get("BEDROCK_MODEL_ID", "apac.amazon.nova-lite-v1:0")
 
 

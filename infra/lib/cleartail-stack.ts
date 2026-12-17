@@ -13,7 +13,7 @@ import * as tasks from "aws-cdk-lib/aws-stepfunctions-tasks";
 import { Construct } from "constructs";
 
 /**
- * Single-stack AWS CDK definition for ClearTail (ap-south-1 · Mumbai).
+ * Single-stack AWS CDK definition for ClearTail (ap-southeast-2 · Sydney).
  * Owner: Person 2 (AWS CDK, Step Functions & Observability)
  *
  * New-account guardrails baked in:

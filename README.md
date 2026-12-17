@@ -19,7 +19,7 @@ ClearTail combines three deterministic AWS mechanisms:
 | --- | --- | --- |
 | `contracts/` | Shared (frozen Thu 23:00 IST) | OpenAPI spec, DynamoDB single-table schema, and replay JSON fixtures |
 | `engine/` & `lambdas/metar_ingest/` | **Person 1** | Pure-Python METAR/RVR parser, LVP queue + 3-hop DAG, live NOAA/Open-Meteo ingest |
-| `infra/` & `lambdas/workflow_api/` | **Person 2** | Single AWS CDK stack (`ap-south-1`), Step Functions `GateHold`, CloudWatch/X-Ray |
+| `infra/` & `lambdas/workflow_api/` | **Person 2** | Single AWS CDK stack (`ap-southeast-2`), Step Functions `GateHold`, CloudWatch/X-Ray |
 | `policies/`, `lambdas/cascade_api/`, `lambdas/polly_voice/` | **Person 3** | 6 fail-closed AWS Cedar policies, Strands Agent + Bedrock Nova Lite, Polly `Kajal` |
 | `web/` | **Person 4** | Zero-login React/Vite UI (3 screens + 3-hop graph) & 2:50 YouTube demo video |
 
@@ -60,7 +60,7 @@ Runs against `contracts/fixtures/sample_cascade.json` out of the box. Set `VITE_
 
 ---
 
-## Architecture (Single CDK Stack · `ap-south-1` Mumbai)
+## Architecture (Single CDK Stack · `ap-southeast-2` Sydney)
 
 ```text
 Browser (Zero-Login React/Vite)
