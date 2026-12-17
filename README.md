@@ -51,9 +51,11 @@ AWS_PROFILE=personal uv run --with boto3 --with "botocore[crt]" --with httpx pyt
 ```
 
 ### Live Deployed Endpoints (`ap-southeast-2` · Sydney)
+* **Live Web App (AWS Amplify Gen 3 Preview):** `https://preview-keuy--cleartail.amplify.app`
 * **API Gateway HTTP API:** `https://lohifh2szi.execute-api.ap-southeast-2.amazonaws.com`
 * **Step Functions State Machine:** `ClearTail-GateHold` (live two-gate `waitForTaskToken` workflow)
 * **Amazon Verified Permissions (Managed Cedar):** Policy Store `6beD46UmbsFmANxW5Tmi4o` (1 permit + 6 fail-closed `forbid` policies)
+* **Shared ARM64 Python 3.12 Lambda Layer:** `ClearTailSharedLayer` (`cleartail_engine` + `cleartail_fixtures` + `httpx` pre-bundled via `scripts/build_layer.py`)
 * **CloudWatch Operations Dashboard:** `ClearTail-Operations`
 * **Bedrock Mantle (SigV4 LLM Endpoint):** `https://bedrock-mantle.ap-southeast-2.api.aws/v1/chat/completions` (`openai.gpt-oss-120b` verified HTTP 200)
 * **Detailed Architecture & Gotchas Walkthrough:** [`docs/aws-architecture-walkthrough.md`](./docs/aws-architecture-walkthrough.md)
