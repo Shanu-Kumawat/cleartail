@@ -1,140 +1,214 @@
-import { useState } from "react";
-import sampleCascade from "../../contracts/fixtures/sample_cascade.json";
+import { useCallback, useEffect, useState } from "react";
+import {
+  DEPLOYED_AWS_API_URL,
+  fetchAirports,
+  fetchAuditSummary,
+  fetchCascade,
+  fetchHealth,
+  getApiBase,
+  setApiBase,
+} from "./api/cleartailClient";
+import { AirportsPage } from "./components/AirportsPage";
+import { ApiEndpointsPage } from "./components/ApiEndpointsPage";
+import { AuditPage } from "./components/AuditPage";
+import { CascadeRadarTab } from "./components/CascadeRadarTab";
+import { CopilotPage } from "./components/CopilotPage";
+import { GateHoldTab } from "./components/GateHoldTab";
+import { HeroSection } from "./components/HeroSection";
+import { Navbar } from "./components/Navbar";
+import {
+  buildMockAirports,
+  buildMockCascade,
+  MOCK_AUDIT_SUMMARY,
+} from "./data/mockFixtures";
+import type {
+  AirportStatus,
+  AppRoute,
+  AuditSummaryResponse,
+  CascadeResponse,
+  DemoMode,
+  HealthResponse,
+} from "./types/cleartail";
 
-type Tab = "radar" | "gatehold" | "cedar";
-type Mode = "delhi_meltdown" | "live" | "clear_morning";
+const VALID_ROUTES = new Set<AppRoute>([
+  "/radar",
+  "/airports",
+  "/gatehold",
+  "/copilot",
+  "/audit",
+  "/endpoints",
+]);
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+function normalizePath(pathname: string): AppRoute {
+  if (pathname === "/" || pathname === "") return "/radar";
+  const clean = pathname.replace(/\/+$/, "") as AppRoute;
+  return VALID_ROUTES.has(clean) ? clean : "/radar";
+}
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>("radar");
-  const [mode, setMode] = useState<Mode>("delhi_meltdown");
+  const [route, setRoute] = useState<AppRoute>(() =>
+    normalizePath(window.location.pathname)
+  );
+  const [mode, setMode] = useState<DemoMode>("delhi_meltdown");
+  const [flight, setFlight] = useState<string>("6E-214");
+  const [usingLiveApi, setUsingLiveApi] = useState<boolean>(() => Boolean(getApiBase()));
 
-  // Starter fixture data — Person 4: replace with live fetch when VITE_API_BASE_URL is set
-  const data = sampleCascade;
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [cascade, setCascade] = useState<CascadeResponse>(() =>
+    buildMockCascade("6E-214", "delhi_meltdown")
+  );
+  const [airports, setAirports] = useState<AirportStatus[]>(() =>
+    buildMockAirports("delhi_meltdown")
+  );
+  const [airportsFromLive, setAirportsFromLive] = useState(false);
+  const [auditSummary, setAuditSummary] = useState<AuditSummaryResponse>(MOCK_AUDIT_SUMMARY);
+  const [auditFromLive, setAuditFromLive] = useState(false);
+
+  const [loading, setLoading] = useState(false);
+  const [autoGateHoldToken, setAutoGateHoldToken] = useState(0);
+  const [activeHoldId, setActiveHoldId] = useState<string | undefined>(undefined);
+
+  const navigate = useCallback((nextRoute: AppRoute) => {
+    setRoute(nextRoute);
+    if (window.location.pathname !== nextRoute) {
+      window.history.pushState(null, "", nextRoute);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  useEffect(() => {
+    const onPop = () => setRoute(normalizePath(window.location.pathname));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  const pingHealth = useCallback(async () => {
+    const res = await fetchHealth();
+    setHealth(res);
+  }, []);
+
+  const refreshRadar = useCallback(async (selectedFlight: string, selectedMode: DemoMode) => {
+    setLoading(true);
+    try {
+      const [cascadeRes, airportsRes] = await Promise.all([
+        fetchCascade(selectedFlight, selectedMode),
+        fetchAirports(selectedMode),
+      ]);
+      setCascade(cascadeRes.cascade);
+      setAirports(airportsRes.airports);
+      setAirportsFromLive(airportsRes.fromLiveApi);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const refreshAudit = useCallback(async () => {
+    const res = await fetchAuditSummary();
+    setAuditSummary(res.summary);
+    setAuditFromLive(res.fromLiveApi);
+  }, []);
+
+  useEffect(() => {
+    void pingHealth();
+    void refreshRadar(flight, mode);
+    void refreshAudit();
+  }, [flight, mode, usingLiveApi, pingHealth, refreshRadar, refreshAudit]);
+
+  const handleToggleApiTarget = () => {
+    if (usingLiveApi) {
+      setApiBase("");
+      setUsingLiveApi(false);
+    } else {
+      setApiBase(DEPLOYED_AWS_API_URL);
+      setUsingLiveApi(true);
+    }
+  };
+
+  const handleOpenGateHold = () => {
+    setRoute("/gatehold");
+    if (window.location.pathname !== "/gatehold") {
+      window.history.pushState(null, "", "/gatehold");
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    setAutoGateHoldToken((n) => n + 1);
+  };
+
+  const handleDiscoverRadar = () => {
+    const el = document.getElementById("radar-workspace");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth" });
+    }
+  };
 
   return (
-    <div className="shell">
-      <header className="topbar">
-        <div>
-          <span className="eyebrow">ZERO-LOGIN DEMO · WINTER HACKS 2026</span>
-          <h1>ClearTail</h1>
-          <p className="subtitle">
-            The departure board looks at your sky. ClearTail tracks your plane&apos;s previous sky.
-          </p>
-        </div>
-        <div className="mode-bar">
-          {(["delhi_meltdown", "live", "clear_morning"] as Mode[]).map((m) => (
-            <button
-              key={m}
-              className={mode === m ? "pill active" : "pill"}
-              onClick={() => setMode(m)}
-            >
-              {m === "delhi_meltdown"
-                ? "Replay: Delhi CAT-III"
-                : m === "live"
-                  ? "Live NOAA METAR"
-                  : "Replay: Clear Morning"}
-            </button>
-          ))}
-        </div>
-      </header>
+    <div className="app-shell">
+      <Navbar
+        route={route}
+        onNavigate={navigate}
+        mode={mode}
+        onModeChange={setMode}
+        health={health}
+        usingLiveApi={usingLiveApi}
+        onToggleApiTarget={handleToggleApiTarget}
+      />
 
-      <nav className="tabs">
-        <button className={tab === "radar" ? "tab active" : "tab"} onClick={() => setTab("radar")}>
-          1. Cascade Radar
-        </button>
-        <button className={tab === "gatehold" ? "tab active" : "tab"} onClick={() => setTab("gatehold")}>
-          2. GateHold Loop
-        </button>
-        <button className={tab === "cedar" ? "tab active" : "tab"} onClick={() => setTab("cedar")}>
-          3. Cedar Safety &amp; Cost Trace
-        </button>
-        <span className="badge-env">
-          {API_BASE ? `API: ${API_BASE}` : "MOCK CONTRACT MODE (contracts/fixtures)"}
-        </span>
-      </nav>
+      {route === "/radar" && (
+        <HeroSection
+          cascade={cascade}
+          onDiscoverRadar={handleDiscoverRadar}
+          onStartWatch={handleOpenGateHold}
+        />
+      )}
 
-      <main className="panel">
-        {tab === "radar" && (
-          <section>
-            <div className="banner">
-              <div>
-                <strong>
-                  {data.flight} ({data.route}) · Tail {data.tail_reg}
-                </strong>
-                <div className="meta">
-                  Airline Board: <b>{data.airline_board_status}</b> · ClearTail Prediction:{" "}
-                  <b>+{data.projected_delay_min} min</b> ({data.recommendation})
-                </div>
-              </div>
-              <div className="badges">
-                <span className="tag">{data.provenance.weather}</span>
-                <span className="tag">{data.provenance.rotation}</span>
-              </div>
-            </div>
-
-            <div className="hops">
-              {data.hops.map((h) => (
-                <div key={h.hop} className={h.lvp_active ? "hop-card alert" : "hop-card"}>
-                  <div className="hop-head">
-                    <span>Hop {h.hop} · {h.airport}</span>
-                    <span>{h.scheduled_ist} IST</span>
-                  </div>
-                  <div className="hop-city">{h.city}</div>
-                  <div className="hop-meta">
-                    RVR: {h.rvr_m}m {h.lvp_active ? "(LVP ACTIVE)" : "(Clear)"}
-                  </div>
-                  <div className="hop-delay">Propagated: +{h.propagated_delay_min} min</div>
-                </div>
-              ))}
-            </div>
-            <p className="todo-note">
-              TODO (Person 4): Build the interactive 3-hop SVG tail lineage graph, 11-airport LVP strip,
-              and wire to <code>GET /v1/cascade?flight=...&amp;mode={mode}</code>.
-            </p>
-          </section>
+      <main
+        id="radar-workspace"
+        className={`workspace ${route !== "/radar" ? "workspace-subpage" : ""}`}
+      >
+        {route === "/radar" && (
+          <CascadeRadarTab
+            flight={flight}
+            onSelectFlight={setFlight}
+            cascade={cascade}
+            airports={airports}
+            loading={loading}
+            onOpenGateHold={handleOpenGateHold}
+            onNavigate={navigate}
+          />
         )}
 
-        {tab === "gatehold" && (
-          <section>
-            <h2>GateHold — Step Functions waitForTaskToken Loop</h2>
-            <p className="todo-note">
-              TODO (Person 4): Wire <code>POST /v1/gatehold</code>, live execution status badge,
-              15-second demo accelerator, Switch / Keep / Alert Family buttons, and inline Amazon Polly
-              (Kajal HI/EN) audio player.
-            </p>
-          </section>
+        {route === "/airports" && (
+          <AirportsPage
+            airports={airports}
+            fromLiveApi={airportsFromLive}
+            onRefresh={() => void refreshRadar(flight, mode)}
+          />
         )}
 
-        {tab === "cedar" && (
-          <section>
-            <h2>Strands Co-Pilot &amp; Fail-Closed AWS Cedar Audit Trace</h2>
-            <div className="alts">
-              {data.alternatives.map((alt) => (
-                <div
-                  key={alt.flight}
-                  className={alt.cedar_decision === "DENY" ? "alt-card deny" : "alt-card allow"}
-                >
-                  <div className="hop-head">
-                    <strong>
-                      {alt.flight} · {alt.departure_ist} IST (Origin: {alt.upstream_origin})
-                    </strong>
-                    <span className="decision">{alt.cedar_decision}</span>
-                  </div>
-                  <div className="hop-meta">
-                    Policy: <code>{alt.cedar_policy_id}</code> · Fare delta: +₹{alt.fare_delta_inr}
-                  </div>
-                  <div>{alt.cedar_reason}</div>
-                </div>
-              ))}
-            </div>
-            <p className="todo-note">
-              TODO (Person 4): Add English/Hindi Strands Co-Pilot chat input wired to{" "}
-              <code>POST /v1/copilot</code> and live CloudWatch latency + rupee-per-flight readout from{" "}
-              <code>GET /v1/audit</code>.
-            </p>
-          </section>
+        {route === "/gatehold" && (
+          <GateHoldTab
+            cascade={cascade}
+            autoTriggerToken={autoGateHoldToken}
+            onHoldCreated={setActiveHoldId}
+            onAuditChanged={() => void refreshAudit()}
+          />
+        )}
+
+        {route === "/copilot" && <CopilotPage cascade={cascade} />}
+
+        {route === "/audit" && (
+          <AuditPage
+            auditSummary={auditSummary}
+            auditFromLiveApi={auditFromLive}
+            onRefreshAudit={() => void refreshAudit()}
+          />
+        )}
+
+        {route === "/endpoints" && (
+          <ApiEndpointsPage
+            activeHoldId={activeHoldId}
+            usingLiveApi={usingLiveApi}
+            onToggleApiTarget={handleToggleApiTarget}
+          />
         )}
       </main>
     </div>
