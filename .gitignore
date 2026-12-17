@@ -12,6 +12,7 @@ dist/
 # Node / CDK / Web
 node_modules/
 infra/cdk.out/
+infra/.build/
 infra/*.js
 infra/*.d.ts
 web/dist/

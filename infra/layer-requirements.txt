@@ -1,0 +1,3 @@
+# Shared Python 3.12 ARM64 packages bundled into ClearTail's Lambda Layer.
+# Person 1 & Person 3: add pure-Python or manylinux aarch64 packages here and run `python3 scripts/build_layer.py`.
+httpx>=0.28.0
