@@ -8,6 +8,7 @@ A step-by-step breakdown of everything deployed in `ClearTailStack` (`ap-southea
 
 | Resource | Live Name / ID | Purpose |
 | --- | --- | --- |
+| **AWS Amplify Gen 3 Hosting** | `https://preview-keuy--cleartail.amplify.app` | Live zero-login HTTPS frontend (`scripts/deploy_web.sh` deploys in ~4 seconds, bypassing new-project CloudFront verification hold) |
 | **API Gateway (HTTP API)** | `https://lohifh2szi.execute-api.ap-southeast-2.amazonaws.com` | Public zero-login HTTPS API fronting all Lambdas (cheaper & faster than REST API v1) |
 | **Step Functions (Standard)** | `ClearTail-GateHold` | Durable two-gate `waitForTaskToken` workflow with timeout catch and X-Ray tracing |
 | **Amazon Verified Permissions** | `6beD46UmbsFmANxW5Tmi4o` | Managed AWS Cedar Policy Store running 1 permit + 6 fail-closed `forbid` policies |

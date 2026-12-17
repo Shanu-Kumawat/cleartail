@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "build-layer": "python3 ../scripts/build_layer.py",
     "build": "tsc",
-    "test": "vitest run",
-    "synth": "cdk synth"
+    "test": "npm run build-layer && vitest run",
+    "synth": "npm run build-layer && cdk synth"
   },
   "dependencies": {
     "aws-cdk-lib": "^2.177.0",

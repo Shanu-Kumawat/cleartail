@@ -187,7 +187,16 @@ export class ClearTailStack extends cdk.Stack {
       });
     }
 
-    // 5. Python 3.12 ARM64 Lambdas (NO reserved concurrency — project concurrency quota is 10)
+    // 5. Shared ARM64 Python 3.12 Lambda Layer (cleartail_engine + contracts/fixtures + httpx)
+    const sharedLayerDir = path.join(repoRoot, "infra", ".build", "shared-layer");
+    const sharedLayer = new lambda.LayerVersion(this, "ClearTailSharedLayer", {
+      code: lambda.Code.fromAsset(sharedLayerDir),
+      compatibleRuntimes: [lambda.Runtime.PYTHON_3_12],
+      compatibleArchitectures: [lambda.Architecture.ARM_64],
+      description: "Shared cleartail_engine package, replay fixtures, and ARM64 Python dependencies",
+    });
+
+    // 6. Python 3.12 ARM64 Lambdas (NO reserved concurrency — project concurrency quota is 10)
     const commonEnv = {
       TABLE_NAME: this.table.tableName,
       AUDIO_BUCKET: this.audioBucket.bucketName,
@@ -207,6 +216,7 @@ export class ClearTailStack extends cdk.Stack {
         architecture: lambda.Architecture.ARM_64,
         handler: "handler.handler",
         code: lambda.Code.fromAsset(path.join(repoRoot, "lambdas", folder)),
+        layers: [sharedLayer],
         memorySize: 256,
         timeout: cdk.Duration.seconds(timeoutSec),
         tracing: lambda.Tracing.ACTIVE,

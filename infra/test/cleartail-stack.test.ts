@@ -10,7 +10,8 @@ describe("ClearTailStack security, Step Functions, Cedar & new-project guardrail
   });
   const template = Template.fromStack(stack);
 
-  it("uses ARM64 Python 3.12 Lambdas with no reserved concurrency", () => {
+  it("uses ARM64 Python 3.12 Lambdas with shared engine layer and no reserved concurrency", () => {
+    template.resourceCountIs("AWS::Lambda::LayerVersion", 1);
     const fns = template.findResources("AWS::Lambda::Function", {
       Properties: { Runtime: "python3.12" },
     });
@@ -18,6 +19,7 @@ describe("ClearTailStack security, Step Functions, Cedar & new-project guardrail
     for (const fn of Object.values(fns)) {
       expect(fn.Properties.Architectures).toEqual(["arm64"]);
       expect(fn.Properties.ReservedConcurrentExecutions).toBeUndefined();
+      expect(fn.Properties.Layers).toHaveLength(1);
     }
   });
 
