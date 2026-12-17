@@ -8,7 +8,7 @@ on:
 
 jobs:
   python-engine-and-policies:
-    name: Engine & Cedar Policy Tests
+    name: Engine, Workflow & Cedar Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,14 +18,17 @@ jobs:
         run: |
           uv sync --dev
           uv run pytest
-      - name: Run Cedar policy checks
-        run: engine/.venv/bin/pytest policies/tests/
+      - name: Run Cedar policy & workflow_api tests
+        run: |
+          engine/.venv/bin/pytest policies/tests/
+          uv run --with pytest --with boto3 pytest lambdas/workflow_api/tests/
 
   infra-cdk:
     name: AWS CDK Assertions & Synth
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
       - uses: actions/setup-node@v4
         with:
           node-version: 22
