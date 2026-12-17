@@ -1,9 +1,18 @@
 {
-  "": {
+  "ClearTail": {
     "entityTypes": {
       "Agent": {},
-      "FlightOption": {},
-      "Workflow": {}
+      "Workflow": {},
+      "FlightOption": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "upstream_min_rvr_m": { "type": "Long" },
+            "touches_lvp_hub": { "type": "Boolean" },
+            "fare_delta_inr": { "type": "Long" }
+          }
+        }
+      }
     },
     "actions": {
       "view_flight_facts": {
@@ -23,9 +32,6 @@
           "context": {
             "type": "Record",
             "attributes": {
-              "upstream_min_rvr_m": { "type": "Long" },
-              "touches_lvp_hub": { "type": "Boolean" },
-              "fare_delta_inr": { "type": "Long" },
               "max_budget_inr": { "type": "Long" },
               "metar_age_min": { "type": "Long" }
             }

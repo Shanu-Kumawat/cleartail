@@ -1,0 +1,14 @@
+[project]
+name = "cleartail-cascade-api"
+version = "0.1.0"
+description = "ClearTail cascade API, Cedar authorization adapter, and audit gate"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

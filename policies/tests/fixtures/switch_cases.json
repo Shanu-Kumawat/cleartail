@@ -1,8 +1,8 @@
 {
   "fixture_status": "PROVISIONAL_CONTRACT_FIXTURE",
-  "note": "Person 3 local Cedar test fixture derived from ClearTail_Person3_AI_IDE_Brief.md scenarios A and B. Replace with Person 1 engine output once the canonical candidate schema is agreed.",
-  "principal": "Agent::\"cleartail-copilot\"",
-  "action": "Action::\"recommend_switch\"",
+  "note": "Person 3 local Cedar test fixture derived from ClearTail_Person3_AI_IDE_Brief.md scenarios A and B. Resource attributes and context follow the live ClearTail:: Verified Permissions request shape. Replace with Person 1 engine output once the canonical candidate schema is agreed.",
+  "principal": "ClearTail::Agent::\"cleartail-copilot\"",
+  "action": "ClearTail::Action::\"recommend_switch\"",
   "cases": {
     "vilk_fog_tainted_deny": {
       "label": "REPLAY",
@@ -10,10 +10,12 @@
       "flight": "6E-519",
       "departure_ist": "11:45",
       "upstream_origin": "VILK",
-      "context": {
+      "resource_attributes": {
         "upstream_min_rvr_m": 175,
         "touches_lvp_hub": true,
-        "fare_delta_inr": 2000,
+        "fare_delta_inr": 2000
+      },
+      "context": {
         "max_budget_inr": 4500,
         "metar_age_min": 12
       },
@@ -26,10 +28,12 @@
       "flight": "QP-1402",
       "departure_ist": "12:15",
       "upstream_origin": "VABB",
-      "context": {
+      "resource_attributes": {
         "upstream_min_rvr_m": 6000,
         "touches_lvp_hub": false,
-        "fare_delta_inr": 2800,
+        "fare_delta_inr": 2800
+      },
+      "context": {
         "max_budget_inr": 4500,
         "metar_age_min": 12
       },

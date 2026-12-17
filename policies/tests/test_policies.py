@@ -6,6 +6,11 @@ These tests evaluate `policies/cleartail.cedar` against `policies/schema.json`
 using cedarpy (the local Cedar engine). They do NOT require AWS credentials.
 Verified Permissions behavior is tested separately once the policy store is
 provisioned by Person 2.
+
+Entity/action UIDs use the `ClearTail::` namespace so these policies match the
+live Verified Permissions policy store and GateHold workflow request shape:
+switch facts live on ClearTail::FlightOption resource attributes, while budget,
+METAR freshness, consent and quiet-hour facts live in action context.
 """
 
 from __future__ import annotations
@@ -23,13 +28,13 @@ POLICY_FILE = POLICIES_DIR / "cleartail.cedar"
 SCHEMA_FILE = POLICIES_DIR / "schema.json"
 CASES_FILE = Path(__file__).resolve().parent / "fixtures" / "switch_cases.json"
 
-COPILOT_PRINCIPAL = 'Agent::"cleartail-copilot"'
-GATEHOLD_PRINCIPAL = 'Workflow::"gatehold"'
-VIEW_ACTION = 'Action::"view_flight_facts"'
-RECOMMEND_ACTION = 'Action::"recommend_switch"'
-NOTIFY_ACTION = 'Action::"notify_pickup_contact"'
-FINALIZE_ACTION = 'Action::"finalize_rebook"'
-DEFAULT_RESOURCE = 'FlightOption::"candidate-1"'
+COPILOT_PRINCIPAL = 'ClearTail::Agent::"cleartail-copilot"'
+GATEHOLD_PRINCIPAL = 'ClearTail::Workflow::"gatehold"'
+VIEW_ACTION = 'ClearTail::Action::"view_flight_facts"'
+RECOMMEND_ACTION = 'ClearTail::Action::"recommend_switch"'
+NOTIFY_ACTION = 'ClearTail::Action::"notify_pickup_contact"'
+FINALIZE_ACTION = 'ClearTail::Action::"finalize_rebook"'
+DEFAULT_RESOURCE_ID = "candidate-1"
 
 EXPECTED_POLICY_IDS = (
     "permit-view-flight-facts",
@@ -77,6 +82,12 @@ def clean_context(fixture_data: dict[str, Any]) -> dict[str, Any]:
 
 
 @pytest.fixture
+def clean_resource_attributes(fixture_data: dict[str, Any]) -> dict[str, Any]:
+    case = fixture_data["cases"]["vabb_clean_allow_recommendation_only"]
+    return copy.deepcopy(case["resource_attributes"])
+
+
+@pytest.fixture
 def clean_notify_context() -> dict[str, Any]:
     return {
         "family_alert_consent": True,
@@ -85,22 +96,49 @@ def clean_notify_context() -> dict[str, Any]:
     }
 
 
+def _entity_from_uid(uid: str) -> dict[str, Any]:
+    entity_type, _, entity_id = uid.rpartition("::")
+    return {
+        "uid": {"type": entity_type, "id": entity_id.strip('"')},
+        "attrs": {},
+        "parents": [],
+    }
+
+
+def _flight_entity(resource_id: str, attrs: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "uid": {"type": "ClearTail::FlightOption", "id": resource_id},
+        "attrs": dict(attrs),
+        "parents": [],
+    }
+
+
 def _authorize(
     *,
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     context: dict[str, Any],
+    resource_attributes: dict[str, Any] | None = None,
     action: str = RECOMMEND_ACTION,
     principal: str = COPILOT_PRINCIPAL,
-    resource: str = DEFAULT_RESOURCE,
+    resource_id: str = DEFAULT_RESOURCE_ID,
+    resource: str | None = None,
 ) -> cedarpy.AuthzResult:
+    request_resource = (
+        resource
+        if resource is not None
+        else f'ClearTail::FlightOption::"{resource_id}"'
+    )
+    entities = [_entity_from_uid(principal)]
+    if resource_attributes is not None:
+        entities.append(_flight_entity(resource_id, resource_attributes))
     request = {
         "principal": principal,
         "action": action,
-        "resource": resource,
+        "resource": request_resource,
         "context": context,
     }
-    return cedarpy.is_authorized(request, policy_set, [], schema_handle)
+    return cedarpy.is_authorized(request, policy_set, entities, schema_handle)
 
 
 def _determining_policies(result: cedarpy.AuthzResult) -> list[str]:
@@ -149,7 +187,8 @@ def test_vilk_fog_tainted_alternative_is_denied(
         policy_set=policy_set,
         schema_handle=schema_handle,
         context=case["context"],
-        resource=f'FlightOption::"{case["resource_id"]}"',
+        resource_attributes=case["resource_attributes"],
+        resource_id=case["resource_id"],
     )
     assert result.allowed is False
     assert result.decision == cedarpy.Decision.Deny
@@ -167,7 +206,8 @@ def test_vabb_clean_alternative_is_allowed_for_recommendation_only(
         policy_set=policy_set,
         schema_handle=schema_handle,
         context=case["context"],
-        resource=f'FlightOption::"{case["resource_id"]}"',
+        resource_attributes=case["resource_attributes"],
+        resource_id=case["resource_id"],
     )
     assert result.allowed is True
     assert result.decision == cedarpy.Decision.Allow
@@ -189,13 +229,17 @@ def test_fog_rvr_threshold_boundary(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
     rvr_m: int,
     expected_allowed: bool,
     expected_policy: str,
 ) -> None:
-    context = {**clean_context, "upstream_min_rvr_m": rvr_m}
+    attrs = {**clean_resource_attributes, "upstream_min_rvr_m": rvr_m}
     result = _authorize(
-        policy_set=policy_set, schema_handle=schema_handle, context=context
+        policy_set=policy_set,
+        schema_handle=schema_handle,
+        context=clean_context,
+        resource_attributes=attrs,
     )
     assert result.allowed is expected_allowed
     assert _determining_policies(result) == [expected_policy]
@@ -205,10 +249,14 @@ def test_touches_lvp_hub_true_is_denied_even_with_high_rvr(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
 ) -> None:
-    context = {**clean_context, "touches_lvp_hub": True}
+    attrs = {**clean_resource_attributes, "touches_lvp_hub": True}
     result = _authorize(
-        policy_set=policy_set, schema_handle=schema_handle, context=context
+        policy_set=policy_set,
+        schema_handle=schema_handle,
+        context=clean_context,
+        resource_attributes=attrs,
     )
     assert result.allowed is False
     assert result.decision == cedarpy.Decision.Deny
@@ -227,13 +275,17 @@ def test_fare_budget_boundary(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
     fare_delta_inr: int,
     expected_allowed: bool,
     expected_policy: str,
 ) -> None:
-    context = {**clean_context, "fare_delta_inr": fare_delta_inr}
+    attrs = {**clean_resource_attributes, "fare_delta_inr": fare_delta_inr}
     result = _authorize(
-        policy_set=policy_set, schema_handle=schema_handle, context=context
+        policy_set=policy_set,
+        schema_handle=schema_handle,
+        context=clean_context,
+        resource_attributes=attrs,
     )
     assert result.allowed is expected_allowed
     assert _determining_policies(result) == [expected_policy]
@@ -252,38 +304,48 @@ def test_stale_metar_advice_is_denied_with_explicit_policy(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
     metar_age_min: int,
     expected_allowed: bool,
     expected_policy: str,
 ) -> None:
     context = {**clean_context, "metar_age_min": metar_age_min}
     result = _authorize(
-        policy_set=policy_set, schema_handle=schema_handle, context=context
+        policy_set=policy_set,
+        schema_handle=schema_handle,
+        context=context,
+        resource_attributes=clean_resource_attributes,
     )
     assert result.allowed is expected_allowed
     assert _determining_policies(result) == [expected_policy]
 
 
 @pytest.mark.parametrize(
-    "missing_field",
+    ("location", "missing_field"),
     [
-        "upstream_min_rvr_m",
-        "touches_lvp_hub",
-        "fare_delta_inr",
-        "max_budget_inr",
-        "metar_age_min",
+        ("resource", "upstream_min_rvr_m"),
+        ("resource", "touches_lvp_hub"),
+        ("resource", "fare_delta_inr"),
+        ("context", "max_budget_inr"),
+        ("context", "metar_age_min"),
     ],
 )
 def test_missing_required_switch_field_fails_closed(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
+    location: str,
     missing_field: str,
 ) -> None:
     context = {**clean_context}
-    context.pop(missing_field)
+    attrs = {**clean_resource_attributes}
+    (attrs if location == "resource" else context).pop(missing_field)
     result = _authorize(
-        policy_set=policy_set, schema_handle=schema_handle, context=context
+        policy_set=policy_set,
+        schema_handle=schema_handle,
+        context=context,
+        resource_attributes=attrs,
     )
     assert result.allowed is False
     assert result.decision == cedarpy.Decision.NoDecision
@@ -292,25 +354,32 @@ def test_missing_required_switch_field_fails_closed(
 
 
 @pytest.mark.parametrize(
-    ("field", "bad_value"),
+    ("location", "field", "bad_value"),
     [
-        ("upstream_min_rvr_m", "6000"),
-        ("touches_lvp_hub", "false"),
-        ("fare_delta_inr", 2800.5),
-        ("max_budget_inr", None),
-        ("metar_age_min", True),
+        ("resource", "upstream_min_rvr_m", "6000"),
+        ("resource", "touches_lvp_hub", "false"),
+        ("resource", "fare_delta_inr", "2800"),
+        ("context", "max_budget_inr", None),
+        ("context", "metar_age_min", True),
     ],
 )
 def test_invalid_switch_field_type_fails_closed(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
+    location: str,
     field: str,
     bad_value: Any,
 ) -> None:
-    context = {**clean_context, field: bad_value}
+    context = {**clean_context}
+    attrs = {**clean_resource_attributes}
+    (attrs if location == "resource" else context)[field] = bad_value
     result = _authorize(
-        policy_set=policy_set, schema_handle=schema_handle, context=context
+        policy_set=policy_set,
+        schema_handle=schema_handle,
+        context=context,
+        resource_attributes=attrs,
     )
     assert result.allowed is False
     assert _determining_policies(result) == []
@@ -318,24 +387,31 @@ def test_invalid_switch_field_type_fails_closed(
 
 
 @pytest.mark.parametrize(
-    ("field", "bad_value"),
+    ("location", "field", "bad_value"),
     [
-        ("upstream_min_rvr_m", -1),
-        ("fare_delta_inr", -1),
-        ("max_budget_inr", -1),
-        ("metar_age_min", -1),
+        ("resource", "upstream_min_rvr_m", -1),
+        ("resource", "fare_delta_inr", -1),
+        ("context", "max_budget_inr", -1),
+        ("context", "metar_age_min", -1),
     ],
 )
 def test_negative_switch_values_fail_closed(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
+    location: str,
     field: str,
     bad_value: int,
 ) -> None:
-    context = {**clean_context, field: bad_value}
+    context = {**clean_context}
+    attrs = {**clean_resource_attributes}
+    (attrs if location == "resource" else context)[field] = bad_value
     result = _authorize(
-        policy_set=policy_set, schema_handle=schema_handle, context=context
+        policy_set=policy_set,
+        schema_handle=schema_handle,
+        context=context,
+        resource_attributes=attrs,
     )
     assert result.allowed is False
 
@@ -573,7 +649,7 @@ def test_unknown_workflow_principal_cannot_finalize(
         schema_handle=schema_handle,
         context={"human_confirmation_verified": True},
         action=FINALIZE_ACTION,
-        principal='Workflow::"some-other-workflow"',
+        principal='ClearTail::Workflow::"some-other-workflow"',
     )
     assert result.allowed is False
     assert result.decision == cedarpy.Decision.Deny
@@ -668,12 +744,14 @@ def test_wrong_agent_principal_is_denied(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
 ) -> None:
     result = _authorize(
         policy_set=policy_set,
         schema_handle=schema_handle,
         context=clean_context,
-        principal='Agent::"some-other-agent"',
+        resource_attributes=clean_resource_attributes,
+        principal='ClearTail::Agent::"some-other-agent"',
     )
     assert result.allowed is False
     assert result.decision == cedarpy.Decision.Deny
@@ -683,17 +761,18 @@ def test_wrong_agent_principal_is_denied(
 @pytest.mark.parametrize(
     ("action", "resource", "extra_context"),
     [
-        (RECOMMEND_ACTION, 'Airport::"VABB"', {}),
-        (RECOMMEND_ACTION, DEFAULT_RESOURCE, {"unexpected": 1}),
-        (VIEW_ACTION, DEFAULT_RESOURCE, {"unexpected": 1}),
+        (RECOMMEND_ACTION, 'ClearTail::Airport::"VABB"', {}),
+        (RECOMMEND_ACTION, None, {"unexpected": 1}),
+        (VIEW_ACTION, None, {"unexpected": 1}),
     ],
 )
-def test_unknown_action_resource_or_extra_context_fails_closed(
+def test_unknown_resource_or_extra_context_fails_closed(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
     action: str,
-    resource: str,
+    resource: str | None,
     extra_context: dict[str, Any],
 ) -> None:
     context = {**clean_context, **extra_context}
@@ -701,6 +780,7 @@ def test_unknown_action_resource_or_extra_context_fails_closed(
         policy_set=policy_set,
         schema_handle=schema_handle,
         context=context,
+        resource_attributes=clean_resource_attributes,
         action=action,
         resource=resource,
     )
@@ -713,12 +793,14 @@ def test_unknown_action_is_denied(
     policy_set: cedarpy.PolicySet,
     schema_handle: cedarpy.Schema,
     clean_context: dict[str, Any],
+    clean_resource_attributes: dict[str, Any],
 ) -> None:
     result = _authorize(
         policy_set=policy_set,
         schema_handle=schema_handle,
         context=clean_context,
-        action='Action::"book_flight"',
+        resource_attributes=clean_resource_attributes,
+        action='ClearTail::Action::"book_flight"',
     )
     assert result.allowed is False
     assert _determining_policies(result) == []
