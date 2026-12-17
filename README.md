@@ -47,8 +47,16 @@ npx cdk synth
 ### 3. Day-1 AWS Account Quota Smoke Test (Person 2)
 Run this before coding against Bedrock or CloudFront on a new AWS account:
 ```bash
-uv run --with boto3 python scripts/aws_quota_smoke_test.py
+AWS_PROFILE=personal uv run --with boto3 --with "botocore[crt]" --with httpx python scripts/aws_quota_smoke_test.py
 ```
+
+### Live Deployed Endpoints (`ap-southeast-2` · Sydney)
+* **API Gateway HTTP API:** `https://lohifh2szi.execute-api.ap-southeast-2.amazonaws.com`
+* **Step Functions State Machine:** `ClearTail-GateHold` (live two-gate `waitForTaskToken` workflow)
+* **Amazon Verified Permissions (Managed Cedar):** Policy Store `6beD46UmbsFmANxW5Tmi4o` (1 permit + 6 fail-closed `forbid` policies)
+* **CloudWatch Operations Dashboard:** `ClearTail-Operations`
+* **Bedrock Mantle (SigV4 LLM Endpoint):** `https://bedrock-mantle.ap-southeast-2.api.aws/v1/chat/completions` (`openai.gpt-oss-120b` verified HTTP 200)
+* **Detailed Architecture & Gotchas Walkthrough:** [`docs/aws-architecture-walkthrough.md`](./docs/aws-architecture-walkthrough.md)
 
 ### 4. Frontend Shell (Person 4)
 ```bash

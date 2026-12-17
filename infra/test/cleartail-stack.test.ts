@@ -3,7 +3,7 @@ import { Match, Template } from "aws-cdk-lib/assertions";
 import { describe, expect, it } from "vitest";
 import { ClearTailStack } from "../lib/cleartail-stack";
 
-describe("ClearTailStack security & new-account guardrails", () => {
+describe("ClearTailStack security, Step Functions, Cedar & new-project guardrails", () => {
   const app = new cdk.App();
   const stack = new ClearTailStack(app, "TestClearTailStack", {
     env: { account: "111122223333", region: "ap-southeast-2" },
@@ -28,20 +28,47 @@ describe("ClearTailStack security & new-account guardrails", () => {
     });
   });
 
-  it("blocks all public access on the audio S3 bucket", () => {
-    template.hasResourceProperties("AWS::S3::Bucket", {
-      PublicAccessBlockConfiguration: Match.objectLike({
+  it("blocks all public access on every S3 bucket", () => {
+    const buckets = template.findResources("AWS::S3::Bucket");
+    expect(Object.keys(buckets).length).toBe(2);
+    for (const b of Object.values(buckets)) {
+      expect(b.Properties.PublicAccessBlockConfiguration).toMatchObject({
         BlockPublicAcls: true,
         BlockPublicPolicy: true,
         IgnorePublicAcls: true,
         RestrictPublicBuckets: true,
-      }),
-    });
+      });
+    }
   });
 
-  it("provisions a Standard Step Functions GateHold state machine", () => {
+  it("provisions a Standard Step Functions GateHold machine with two waitForTaskToken gates", () => {
     template.hasResourceProperties("AWS::StepFunctions::StateMachine", {
       StateMachineType: "STANDARD",
     });
+    const machines = Object.values(template.findResources("AWS::StepFunctions::StateMachine"));
+    const defStr = JSON.stringify(machines[0].Properties.DefinitionString);
+    expect(defStr).toContain("waitForTaskToken");
+    expect(defStr).toContain("WaitForWheelUp");
+    expect(defStr).toContain("WaitForTravelerDecision");
+    expect(defStr).toContain("CedarVerifyAndNotify");
+    expect(defStr).toContain("SafeTimeoutReminder");
+  });
+
+  it("provisions Amazon Verified Permissions Policy Store with 7 Cedar policies (1 permit + 6 forbid)", () => {
+    template.resourceCountIs("AWS::VerifiedPermissions::PolicyStore", 1);
+    template.resourceCountIs("AWS::VerifiedPermissions::Policy", 7);
+  });
+
+  it("provisions CloudWatch Dashboard, silent-ingest Alarm, and optional CloudFront OAC", () => {
+    template.resourceCountIs("AWS::CloudWatch::Dashboard", 1);
+    template.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      TreatMissingData: "breaching",
+    });
+
+    const cfApp = new cdk.App({ context: { useCloudFront: "true" } });
+    const cfStack = new ClearTailStack(cfApp, "TestCloudFrontStack", {
+      env: { account: "111122223333", region: "ap-southeast-2" },
+    });
+    Template.fromStack(cfStack).resourceCountIs("AWS::CloudFront::Distribution", 1);
   });
 });
