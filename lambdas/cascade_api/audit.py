@@ -148,3 +148,101 @@ class DynamoDBAuditRepository:
         }
         self._table.put_item(Item=item)
         return item
+
+
+class FailingAuditRepository:
+    """Repository used when TABLE_NAME is absent; every write fails closed."""
+
+    def write(self, entry: AuditEntry) -> Mapping[str, Any]:
+        raise RuntimeError("Audit table is not configured")
+
+
+def query_audit_items(table: Any, *, max_items: int = 500) -> list[dict[str, Any]]:
+    """Read recent global audit rows newest-first from GSI1.
+
+    Errors propagate to the caller so `/v1/audit` can report an explicit
+    unavailable status instead of fabricating rows.
+    """
+
+    if table is None:
+        raise RuntimeError("Audit table is not configured")
+    if type(max_items) is not int or max_items <= 0:
+        raise ValueError("max_items must be a positive integer")
+
+    items: list[dict[str, Any]] = []
+    exclusive_start_key: Any = None
+    page_size = min(100, max_items)
+    while len(items) < max_items:
+        kwargs: dict[str, Any] = {
+            "IndexName": "GSI1",
+            "KeyConditionExpression": "GSI1PK = :gpk",
+            "ExpressionAttributeValues": {":gpk": "AUDIT#GLOBAL"},
+            "ScanIndexForward": False,
+            "Limit": min(page_size, max_items - len(items)),
+        }
+        if exclusive_start_key is not None:
+            kwargs["ExclusiveStartKey"] = exclusive_start_key
+        response = table.query(**kwargs)
+        page_items = response.get("Items") if isinstance(response, Mapping) else None
+        if not isinstance(page_items, list):
+            raise ValueError("malformed audit query response")
+        for item in page_items:
+            if isinstance(item, Mapping):
+                items.append(dict(item))
+            if len(items) >= max_items:
+                break
+        last_key = response.get("LastEvaluatedKey") if isinstance(response, Mapping) else None
+        if not isinstance(last_key, Mapping) or not page_items:
+            break
+        exclusive_start_key = dict(last_key)
+    return items
+
+
+def audit_record_from_item(item: Mapping[str, Any]) -> dict[str, Any]:
+    """Project a DynamoDB audit row into the `/v1/audit` record shape."""
+
+    decision_raw = item.get("decision")
+    decision = decision_raw if decision_raw in (ALLOW, DENY) else DENY
+
+    hold_raw = item.get("hold_id")
+    if _valid_text(hold_raw, max_length=_MAX_HOLD_ID_LENGTH):
+        hold_id = hold_raw
+    else:
+        pk = item.get("PK")
+        hold_id = (
+            pk[len("AUDIT#") :]
+            if type(pk) is str and pk.startswith("AUDIT#") and len(pk) > len("AUDIT#")
+            else DEFAULT_HOLD_ID
+        )
+
+    created_raw = item.get("created_at")
+    if _valid_text(created_raw, max_length=64):
+        created_at = created_raw
+    else:
+        sk = item.get("SK")
+        created_at = (
+            sk[len("TS#") :]
+            if type(sk) is str and sk.startswith("TS#")
+            else ""
+        )
+
+    def text_field(name: str, default: str = "") -> str:
+        value = item.get(name)
+        return value if type(value) is str else default
+
+    policy_raw = item.get("policy_id")
+    policy_id = (
+        policy_raw
+        if type(policy_raw) is str and policy_raw.strip()
+        else "none"
+    )
+
+    return {
+        "audit_id": f"AUDIT#{hold_id}",
+        "action": text_field("action"),
+        "resource": text_field("resource"),
+        "decision": decision,
+        "policy_id": policy_id,
+        "reason": text_field("reason"),
+        "created_at": created_at,
+    }

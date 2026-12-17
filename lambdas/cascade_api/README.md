@@ -1,32 +1,45 @@
 # ClearTail Cascade API — Person 3
 
-This Lambda folder hosts the ClearTail Copilot API and its Cedar enforcement
-layer. The runtime entry point is `handler.py`; the modules below are the
-completed authorization/audit foundation:
+This Lambda folder hosts the ClearTail Copilot API, deterministic cascade
+computation, Cedar enforcement, and the audit read API. The runtime entry point
+is `handler.py`.
 
 | Module | Purpose |
 | --- | --- |
 | `settings.py` | Reads Lambda environment configuration without side effects. |
 | `authorization.py` | Fail-closed adapter over `verifiedpermissions:IsAuthorized` for the live `ClearTail::` policy model. |
-| `audit.py` | DynamoDB audit writer following `contracts/dynamodb-schema.md`. |
+| `audit.py` | DynamoDB audit writer + GSI1 audit reader following `contracts/dynamodb-schema.md`. |
 | `gate.py` | `PolicyGate`: combines authorization + audit; downgrades ANY allow whose audit write fails. |
+| `catalog.py` | 11-airport catalog, curated flights, replay fixture loader, and labelled DynamoDB live snapshot reader. |
+| `cascade_service.py` | Runs `cleartail_engine.propagate_tail_cascade` and evaluates every alternative through `PolicyGate.recommend_switch`. |
+| `copilot.py` | Cedar-gated fact explanation, minimal SigV4 Bedrock Mantle client, strict numeric-claim fact verifier, and deterministic EN/HI template fallback. |
+| `handler.py` | API Gateway HTTP API v2 router for the five routes below. |
 
-`handler.py` is still the route stub while the REST endpoints, deterministic
-tools, Strands agent, and fact verifier are implemented.
+## Routes
 
-## Environment variables
+| Method & path | Behaviour |
+| --- | --- |
+| `GET /v1/health` | Service metadata (`service`, `region`, `status`, `time_utc`, config flags). Never returns `stub_ok`. |
+| `GET /v1/airports?mode=...` | 11 `AirportStatus` records. Modes: `live`, `delhi_meltdown`, `clear_morning`. Replay modes never touch DynamoDB. `live` queries `PK=AIRPORT#<ICAO>` newest-first per airport; missing/failed rows fall back with an explicit `REPLAY_ARCHIVE` label and `data_source_label`. |
+| `GET /v1/cascade?flight=...&mode=...` | Deterministic 3-hop cascade (`projected_delay_min`, hops, `fog_lift_eta_ist`, provenance) plus `alternatives` where each candidate is authorized through Cedar `recommend_switch` and audited. Optional `hold_id` links audit rows to a GateHold; defaults to `NO_HOLD`. |
+| `POST /v1/copilot` | `{query, lang: "en"\|"hi", flight, mode, hold_id?}`. Gates `view_flight_facts` first; if denied returns a safe message with `cedar_badge: "DENY"` and no flight facts. Otherwise builds the deterministic fact sheet, asks Bedrock Mantle, verifies every numeric token (Devanagari digits included) and rejects completion claims, and falls back to `TEMPLATE_FALLBACK` on any mismatch/throttle/error. |
+| `GET /v1/audit?limit=...` | Reads `AUDIT#GLOBAL` from `GSI1` newest-first and returns `records` + `metrics`. Latency/cost values are estimates labelled `source: "ESTIMATED_UNIT_MODEL"` because this Lambda has no CloudWatch read grant. Query failure reports `audit_status: "unavailable"` with empty records, never fabricated data. |
 
-| Variable | Required | Notes |
-| --- | --- | --- |
-| `POLICY_STORE_ID` | yes for ALLOW | Missing/blank makes every decision `DENY` (`POLICY_STORE_NOT_CONFIGURED`). |
-| `AWS_REGION` | no | Defaults to `ap-southeast-2`. |
-| `TABLE_NAME` | for audit | DynamoDB audit table. |
-| `CEDAR_POLICY_ID_MAP` | recommended | JSON object mapping Verified Permissions generated policy IDs to logical IDs (e.g. `{"<raw>": "forbid-fog-tainted-rebook"}`). Unknown raw IDs are kept as-is. |
-| `AUDIT_TTL_DAYS` | no | Defaults to 30. |
-| `AUDIO_BUCKET`, `ALERTS_TOPIC_ARN` | voice | Used by the Polly voice handler. |
-| `BEDROCK_MANTLE_ENDPOINT`, `BEDROCK_MANTLE_MODEL` | copilot | Live Mantle endpoint/model injected by CDK. |
+Response shapes match `web/src/types/cleartail.ts` and `web/src/api/cleartailClient.ts`.
+No endpoint emits `status: "stub_ok"`.
 
-## Trust boundary
+## Provenance and honesty
+
+- Replay fixtures and fallback profiles are labelled `REPLAY_ARCHIVE`; only
+  DynamoDB rows with `source == "LIVE_NOAA"` produce `LIVE_NOAA` weather
+  provenance. Mixed live/replay responses report `MIXED_LIVE_AND_REPLAY` in
+  `/v1/airports` and label the fallback portion in `data_source_label`.
+- Tail rotation uses `PUBLISHED_ROTATION_MODEL`; explanation provenance is
+  `BEDROCK_MANTLE` only after numeric verification passes, otherwise
+  `TEMPLATE_FALLBACK`.
+- Missing or stale live data never becomes unlabelled "live" telemetry.
+
+## Cedar trust boundary
 
 - The AI agent may call only `view_flight_facts`, `recommend_switch`, and
   `notify_pickup_contact` through `PolicyGate`.
@@ -39,6 +52,25 @@ tools, Strands agent, and fact verifier are implemented.
 - All decision inputs are validated before any AWS call: non-negative integer
   `Long`s (booleans and floats rejected), real booleans, hour in `0..23`, and
   non-empty trimmed resource IDs with no control characters.
+- `/v1/copilot` fact verification also allows numbers that appear in the fact
+  sheet's `policy_rules` thresholds (550, 90, 7, 120, 4500) so the model can
+  explain guardrails without inventing figures.
+
+## Environment variables
+
+| Variable | Required | Notes |
+| --- | --- | --- |
+| `POLICY_STORE_ID` | yes for ALLOW | Missing/blank makes every decision `DENY` (`POLICY_STORE_NOT_CONFIGURED`). |
+| `AWS_REGION` | no | Defaults to `ap-southeast-2`. |
+| `TABLE_NAME` | for audit | DynamoDB audit table. Without it, audit writes fail closed (`AUDIT_WRITE_FAILED` for ALLOW) and `/v1/audit` reports `unavailable`. |
+| `CEDAR_POLICY_ID_MAP` | recommended | JSON object mapping Verified Permissions generated policy IDs to logical IDs (e.g. `{"<raw>": "forbid-fog-tainted-rebook"}`). Unknown raw IDs are kept as-is. Not yet injected by CDK. |
+| `AUDIT_TTL_DAYS` | no | Defaults to 30. |
+| `AUDIO_BUCKET`, `ALERTS_TOPIC_ARN` | voice | Read by `polly_voice/handler.py` (same `commonEnv` in CDK). |
+| `BEDROCK_MANTLE_ENDPOINT`, `BEDROCK_MANTLE_MODEL` | copilot | Live Mantle endpoint/model injected by CDK. If missing, `/v1/copilot` returns `TEMPLATE_FALLBACK` with `AI_NOT_CONFIGURED`; it never claims a model answer. |
+
+The Copilot uses a minimal SigV4-signed OpenAI-compatible client for Bedrock
+Mantle (`service = "bedrock-mantle"`, `httpx` from the shared layer). It does
+not require the `strands-agents` package in the Lambda bundle.
 
 ## Fail-closed outcomes
 
@@ -70,13 +102,24 @@ hold_id, action, resource, decision, policy_id, engine, reason, created_at, ttl
 
 No `hold_id` uses the `NO_HOLD` bucket.
 
+## Copilot verification rules
+
+- Engine/Cedar facts come only from deterministic tools (`catalog` +
+  `cascade_service` + `gate`); the model is never asked to compute numbers.
+- Every numeric token in the model answer must exist in the fact sheet after
+  canonicalising commas/leading zeros and converting Devanagari digits.
+- Phrases claiming a booking, ticket change, payment, or alert delivery are
+  rejected as `DISALLOWED_CLAIM`.
+- Empty, oversized, malformed, throttled, or exception-raising model calls fall
+  back to the deterministic EN/HI template.
+
 ## Tests
 
 ```powershell
-python -m pytest policies/tests lambdas/cascade_api/tests
+python -m pytest policies/tests lambdas/cascade_api/tests lambdas/polly_voice/tests
 ```
 
-Tests use injected fake AVP clients, fake DynamoDB tables, and a fake audit
-repository. No AWS credentials or network calls are needed. Coverage includes
-request shape, policy-ID mapping, every fail-closed response path, input
-validation, audit item shape/TTL, and audit-failure downgrade behavior.
+Tests use injected fake AVP clients, fake DynamoDB tables, fake Mantle
+responses, and fake S3/Polly/SNS clients. No AWS credentials or network calls
+are needed. Local suite count at handoff: **401 passed** (69 Cedar + 264
+cascade API + 68 voice).
