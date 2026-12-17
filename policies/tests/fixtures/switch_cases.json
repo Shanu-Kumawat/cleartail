@@ -1,0 +1,40 @@
+{
+  "fixture_status": "PROVISIONAL_CONTRACT_FIXTURE",
+  "note": "Person 3 local Cedar test fixture derived from ClearTail_Person3_AI_IDE_Brief.md scenarios A and B. Replace with Person 1 engine output once the canonical candidate schema is agreed.",
+  "principal": "Agent::\"cleartail-copilot\"",
+  "action": "Action::\"recommend_switch\"",
+  "cases": {
+    "vilk_fog_tainted_deny": {
+      "label": "REPLAY",
+      "resource_id": "6E-519@2026-12-18",
+      "flight": "6E-519",
+      "departure_ist": "11:45",
+      "upstream_origin": "VILK",
+      "context": {
+        "upstream_min_rvr_m": 175,
+        "touches_lvp_hub": true,
+        "fare_delta_inr": 2000,
+        "max_budget_inr": 4500,
+        "metar_age_min": 12
+      },
+      "expected_decision": "DENY",
+      "expected_determining_policy": "forbid-fog-tainted-rebook"
+    },
+    "vabb_clean_allow_recommendation_only": {
+      "label": "REPLAY",
+      "resource_id": "QP-1402@2026-12-18",
+      "flight": "QP-1402",
+      "departure_ist": "12:15",
+      "upstream_origin": "VABB",
+      "context": {
+        "upstream_min_rvr_m": 6000,
+        "touches_lvp_hub": false,
+        "fare_delta_inr": 2800,
+        "max_budget_inr": 4500,
+        "metar_age_min": 12
+      },
+      "expected_decision": "ALLOW",
+      "expected_determining_policy": "permit-clean-rebook"
+    }
+  }
+}

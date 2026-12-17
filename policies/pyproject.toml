@@ -1,0 +1,15 @@
+[project]
+name = "cleartail-policies"
+version = "0.1.0"
+description = "ClearTail Cedar schema, fail-closed policies, and local policy tests"
+requires-python = ">=3.12"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "cedarpy==4.12.2",
+  "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

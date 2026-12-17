@@ -1,0 +1,63 @@
+{
+  "": {
+    "entityTypes": {
+      "Agent": {},
+      "FlightOption": {},
+      "Workflow": {}
+    },
+    "actions": {
+      "view_flight_facts": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["FlightOption"],
+          "context": {
+            "type": "Record",
+            "attributes": {}
+          }
+        }
+      },
+      "recommend_switch": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["FlightOption"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "upstream_min_rvr_m": { "type": "Long" },
+              "touches_lvp_hub": { "type": "Boolean" },
+              "fare_delta_inr": { "type": "Long" },
+              "max_budget_inr": { "type": "Long" },
+              "metar_age_min": { "type": "Long" }
+            }
+          }
+        }
+      },
+      "notify_pickup_contact": {
+        "appliesTo": {
+          "principalTypes": ["Agent"],
+          "resourceTypes": ["FlightOption"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "family_alert_consent": { "type": "Boolean" },
+              "local_hour_ist": { "type": "Long" },
+              "projected_delay_min": { "type": "Long" }
+            }
+          }
+        }
+      },
+      "finalize_rebook": {
+        "appliesTo": {
+          "principalTypes": ["Agent", "Workflow"],
+          "resourceTypes": ["FlightOption"],
+          "context": {
+            "type": "Record",
+            "attributes": {
+              "human_confirmation_verified": { "type": "Boolean" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
