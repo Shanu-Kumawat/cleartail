@@ -21,12 +21,13 @@ import json
 import os
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Mapping
 
 from cleartail_engine.metar import is_lvp_active
+from cleartail_engine.models import WeatherPoint
 
 MODES = ("live", "delhi_meltdown", "clear_morning")
 DEFAULT_MODE = "delhi_meltdown"
@@ -86,120 +87,120 @@ AIRPORT_PROFILES: tuple[AirportProfile, ...] = (
         icao="VIDP",
         city="Delhi IGI",
         region="North Fog Belt",
-        temp_c=7,
-        dewpoint_c=7,
-        clear_raw_metar="VIDP 180330Z 29008KT 4000 HZ NSC 13/07 Q1017",
+        temp_c=6,
+        dewpoint_c=4,
+        clear_raw_metar="VIDP 250000Z 24005KT 4000 BR SCT100 06/04 Q1019 NOSIG",
         clear_rvr_m=4000,
-        meltdown_raw_metar="VIDP 180030Z 00000KT 0125 R28/0125N FG VV001 07/07 Q1018 NOSIG",
-        meltdown_rvr_m=125,
-        meltdown_fog_lift_ist="10:45 IST",
+        meltdown_raw_metar="VIDP 190000Z 25003KT 0050 R28/0275 R27/0175 R29R/0150 R29L/0150 FG VV/// 11/11 Q1016 NOSIG",
+        meltdown_rvr_m=150,
+        meltdown_fog_lift_ist="11:30 IST",
     ),
     AirportProfile(
         icao="VILK",
         city="Lucknow",
         region="North Fog Belt",
-        temp_c=6,
-        dewpoint_c=6,
-        clear_raw_metar="VILK 180330Z 28006KT 3500 HZ NSC 12/07 Q1017",
-        clear_rvr_m=3500,
-        meltdown_raw_metar="VILK 180030Z 00000KT 0175 R27/0175N FG VV001 06/06 Q1018",
-        meltdown_rvr_m=175,
-        meltdown_fog_lift_ist="11:15 IST",
+        temp_c=13,
+        dewpoint_c=12,
+        clear_raw_metar="VILK 250000Z 30005KT 2000 BR FEW020 SCT100 13/12 Q1017 NOSIG",
+        clear_rvr_m=2000,
+        meltdown_raw_metar="VILK 182000Z 29008KT 0050 R27/0200 FG VV/// 11/11 Q1017 NOSIG",
+        meltdown_rvr_m=200,
+        meltdown_fog_lift_ist="06:30 IST",
     ),
     AirportProfile(
         icao="VIAR",
         city="Amritsar",
         region="North Fog Belt",
-        temp_c=5,
-        dewpoint_c=5,
-        clear_raw_metar="VIAR 180330Z 30005KT 3000 HZ NSC 11/06 Q1018",
-        clear_rvr_m=3000,
-        meltdown_raw_metar="VIAR 180030Z 00000KT 0150 R34/0150N FG VV001 05/05 Q1019",
-        meltdown_rvr_m=150,
-        meltdown_fog_lift_ist="11:30 IST",
+        temp_c=6,
+        dewpoint_c=4,
+        clear_raw_metar="VIAR 250000Z 27008KT 1700 R34/P2000 BR FEW030 SCT100 06/04 Q1019 BECMG 1500 BR",
+        clear_rvr_m=2000,
+        meltdown_raw_metar="VIAR 190000Z 00000KT 0000 R34/0100 R16/0075 FG VV/// 10/10 Q1017 NOSIG",
+        meltdown_rvr_m=75,
+        meltdown_fog_lift_ist="13:30 IST",
     ),
     AirportProfile(
         icao="VIJP",
         city="Jaipur",
         region="North Fog Belt",
-        temp_c=9,
-        dewpoint_c=8,
-        clear_raw_metar="VIJP 180330Z 29006KT 5000 NSC 16/08 Q1016",
-        clear_rvr_m=5000,
-        meltdown_raw_metar="VIJP 180030Z 02003KT 0450 R27/0450N FG 09/08 Q1017",
-        meltdown_rvr_m=450,
-        meltdown_fog_lift_ist="09:45 IST",
+        temp_c=8,
+        dewpoint_c=1,
+        clear_raw_metar="VIJP 250000Z VRB03KT 3500 HZ NSC 08/01 Q1020 NOSIG",
+        clear_rvr_m=3500,
+        meltdown_raw_metar="VIJP 190000Z 00000KT 3000 HZ NSC 12/07 Q1018 NOSIG",
+        meltdown_rvr_m=3000,
+        meltdown_fog_lift_ist=None,
     ),
     AirportProfile(
         icao="VEPT",
         city="Patna",
         region="North Fog Belt",
-        temp_c=8,
-        dewpoint_c=8,
-        clear_raw_metar="VEPT 180330Z 27005KT 3200 HZ NSC 14/08 Q1016",
-        clear_rvr_m=3200,
-        meltdown_raw_metar="VEPT 180030Z 00000KT 0300 R25/0300N FG VV001 08/08 Q1017",
-        meltdown_rvr_m=300,
-        meltdown_fog_lift_ist="10:30 IST",
+        temp_c=15,
+        dewpoint_c=14,
+        clear_raw_metar="VEPT 250000Z 00000KT 1500 R25/1900 R07/1700 BR FEW020 SCT100 15 /14 Q1016 NOSIG",
+        clear_rvr_m=1700,
+        meltdown_raw_metar="VEPT 190000Z 27006KT 0300 R25/1700 R07/1700 FG VV/// 13/12 Q101 6 BECMG 350 FG",
+        meltdown_rvr_m=1700,
+        meltdown_fog_lift_ist=None,
     ),
     AirportProfile(
         icao="VABB",
         city="Mumbai",
         region="West / Central",
-        temp_c=25,
-        dewpoint_c=18,
-        clear_raw_metar="VABB 180330Z 31008KT 6000 NSC 26/18 Q1014",
-        clear_rvr_m=6000,
-        meltdown_raw_metar="VABB 180030Z 32007KT 6000 NSC 25/18 Q1014",
-        meltdown_rvr_m=6000,
+        temp_c=22,
+        dewpoint_c=16,
+        clear_raw_metar="VABB 250000Z 05003KT 3000 HZ NSC 22/16 Q1014 NOSIG",
+        clear_rvr_m=3000,
+        meltdown_raw_metar="VABB 190000Z 13008KT 3000 FU NSC 23/09 Q1013 NOSIG",
+        meltdown_rvr_m=3000,
         meltdown_fog_lift_ist=None,
     ),
     AirportProfile(
         icao="VOHS",
         city="Hyderabad",
         region="South / Coastal",
-        temp_c=22,
+        temp_c=16,
         dewpoint_c=14,
-        clear_raw_metar="VOHS 180330Z 09006KT 6000 NSC 22/14 Q1016",
-        clear_rvr_m=6000,
-        meltdown_raw_metar="VOHS 180030Z 09006KT 6000 NSC 22/14 Q1016",
-        meltdown_rvr_m=6000,
+        clear_raw_metar="VOHS 250000Z 16004KT 4000 BR FEW020 SCT100 16/14 Q1017 TEMPO 3000 BR",
+        clear_rvr_m=4000,
+        meltdown_raw_metar="VOHS 190000Z VRB02KT 3000 BR NSC 14/07 Q1017 NOSIG",
+        meltdown_rvr_m=3000,
         meltdown_fog_lift_ist=None,
     ),
     AirportProfile(
         icao="VOBL",
         city="Bangalore",
         region="South / Coastal",
-        temp_c=24,
-        dewpoint_c=13,
-        clear_raw_metar="VOBL 180330Z 08005KT 9999 FEW025 24/13 Q1015",
-        clear_rvr_m=10000,
-        meltdown_raw_metar="VOBL 180030Z 08005KT 9999 FEW025 24/13 Q1015",
-        meltdown_rvr_m=10000,
+        temp_c=18,
+        dewpoint_c=15,
+        clear_raw_metar="VOBL 250000Z 06006KT 4000 BR FEW008 BKN080 18/15 Q1018 NOSIG",
+        clear_rvr_m=4000,
+        meltdown_raw_metar="VOBL 190000Z VRB02KT 1500 R09R/2000 R09L/2000 BR FEW008 13/13 Q1018 NOSIG",
+        meltdown_rvr_m=2000,
         meltdown_fog_lift_ist=None,
     ),
     AirportProfile(
         icao="VOGO",
         city="Goa Dabolim",
         region="South / Coastal",
-        temp_c=27,
-        dewpoint_c=19,
-        clear_raw_metar="VOGO 180330Z 29008KT 9999 FEW020 28/19 Q1013",
-        clear_rvr_m=9999,
-        meltdown_raw_metar="VOGO 180030Z 29006KT 8000 FEW020 27/19 Q1013",
-        meltdown_rvr_m=8000,
+        temp_c=22,
+        dewpoint_c=16,
+        clear_raw_metar="VOGO 250000Z 07008KT 4000 HZ NSC 22/16 Q1012 NOSIG",
+        clear_rvr_m=4000,
+        meltdown_raw_metar="VOGO 190000Z 06004KT 3000 HZ NSC 20/12 Q1012 NOSIG",
+        meltdown_rvr_m=3000,
         meltdown_fog_lift_ist=None,
     ),
     AirportProfile(
         icao="VOMM",
         city="Chennai",
         region="South / Coastal",
-        temp_c=26,
-        dewpoint_c=20,
-        clear_raw_metar="VOMM 180330Z 06009KT 8000 SCT025 27/20 Q1014",
-        clear_rvr_m=8000,
-        meltdown_raw_metar="VOMM 180030Z 06008KT 7000 SCT025 26/20 Q1014",
-        meltdown_rvr_m=7000,
+        temp_c=24,
+        dewpoint_c=22,
+        clear_raw_metar="VOMM 250000Z VRB02KT 2500 -RA BR SCT020 BKN080 24/22 Q1013 BECMG 1500 BR",
+        clear_rvr_m=2500,
+        meltdown_raw_metar="VOMM 190000Z VRB02KT 1500 BR FEW020 SCT100 23/21 Q1013 TEMPO 0800 FG",
+        meltdown_rvr_m=1500,
         meltdown_fog_lift_ist=None,
     ),
     AirportProfile(
@@ -207,15 +208,14 @@ AIRPORT_PROFILES: tuple[AirportProfile, ...] = (
         city="Kolkata",
         region="West / Central",
         temp_c=14,
-        dewpoint_c=12,
-        clear_raw_metar="VECC 180330Z 34006KT 4500 HZ NSC 19/12 Q1015",
-        clear_rvr_m=4500,
-        meltdown_raw_metar="VECC 180030Z 34004KT 0700 BR NSC 14/12 Q1016",
-        meltdown_rvr_m=700,
+        dewpoint_c=13,
+        clear_raw_metar="VECC 250000Z 00000KT 1800 BR NSC 14/13 Q1016 BECMG 1500 BR",
+        clear_rvr_m=1800,
+        meltdown_raw_metar="VECC 190000Z 33003KT 2200 BR FEW100 17/15 Q1014 NOSIG",
+        meltdown_rvr_m=2200,
         meltdown_fog_lift_ist=None,
     ),
 )
-
 AIRPORT_BY_ICAO: dict[str, AirportProfile] = {
     profile.icao: profile for profile in AIRPORT_PROFILES
 }
@@ -446,6 +446,146 @@ def _replay_airport(
     }
 
 
+def _parse_iso_utc(value: Any) -> datetime | None:
+    if type(value) is not str or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _as_float(value: Any) -> float | None:
+    if type(value) is bool:
+        return None
+    if type(value) in (int, float):
+        return float(value)
+    if isinstance(value, Decimal):
+        return float(value)
+    return None
+
+
+def _weather_point_from_live_item(item: Mapping[str, Any]) -> WeatherPoint | None:
+    stamp = _clean_text(item.get("observation_time_utc"), max_length=80)
+    if stamp is None:
+        sk = _clean_text(item.get("SK"), max_length=100)
+        stamp = sk[3:] if sk and sk.startswith("TS#") else None
+    observed_at = _parse_iso_utc(stamp)
+    if observed_at is None:
+        return None
+
+    operational = _as_non_negative_int(item.get("operational_visibility_m"))
+    scalar_rvr = _as_non_negative_int(item.get("rvr_m"))
+    if operational is None:
+        operational = scalar_rvr
+    if operational is None:
+        return None
+
+    measured_rvr = _as_non_negative_int(item.get("measured_rvr_m"))
+    visibility_source = _clean_text(item.get("rvr_source"), max_length=80)
+    if visibility_source not in ("MEASURED_RVR", "PREVAILING_VISIBILITY_PROXY"):
+        visibility_source = "MEASURED_RVR" if scalar_rvr is not None else "PREVAILING_VISIBILITY_PROXY"
+    if measured_rvr is None and visibility_source == "MEASURED_RVR":
+        measured_rvr = scalar_rvr
+
+    visibility = _as_non_negative_int(item.get("visibility_m"))
+    codes_raw = item.get("weather_codes")
+    weather_codes = (
+        tuple(str(code) for code in codes_raw if type(code) is str)
+        if isinstance(codes_raw, list)
+        else ()
+    )
+    source = _clean_text(item.get("source"), max_length=80) or "LIVE_NOAA"
+    return WeatherPoint(
+        time_utc=observed_at,
+        operational_visibility_m=operational,
+        visibility_source=visibility_source,
+        raw_metar=_clean_text(item.get("raw_metar"), max_length=500) or "",
+        rvr_m=measured_rvr,
+        visibility_m=visibility,
+        weather_codes=weather_codes,
+        temp_c=_as_float(item.get("temp_c")),
+        dewpoint_c=_as_float(item.get("dewpoint_c")),
+        wind_speed_kt=_as_non_negative_int(item.get("wind_speed_kt")),
+        forecast=bool(item.get("forecast", False)),
+        source=source,
+    )
+
+
+def live_weather_timeline(icao: str, table: Any | None) -> list[WeatherPoint]:
+    """Read recent live observations and append the latest TAF recovery point.
+
+    DynamoDB stores observed METAR rows as `TS#...`; each row may carry the
+    current TAF-derived recovery metadata written by `metar_ingest`. The queue
+    model needs a future transition, so the newest valid recovery time is
+    represented explicitly as a labelled forecast point (plus a persistence
+    point) rather than silently treating the current METAR as a full-day forecast.
+    """
+    if table is None:
+        return []
+    try:
+        response = table.query(
+            KeyConditionExpression="PK = :pk",
+            ExpressionAttributeValues={":pk": f"AIRPORT#{icao.upper()}"},
+            ScanIndexForward=False,
+            Limit=100,
+        )
+    except Exception:
+        return []
+    rows = response.get("Items") if isinstance(response, Mapping) else None
+    if not isinstance(rows, list):
+        return []
+
+    lift_time: datetime | None = None
+    lift_visibility: int | None = None
+    lift_basis: str | None = None
+    points: list[WeatherPoint] = []
+    for item in reversed(rows):  # query is newest-first; model needs ascending time
+        if not isinstance(item, Mapping) or not str(item.get("SK", "")).startswith("TS#"):
+            continue
+        point = _weather_point_from_live_item(item)
+        if point is not None:
+            points.append(point)
+            # Recovery metadata describes the forecast as of that observation.
+            # Reset it for every valid row so an older TAF recovery cannot leak
+            # forward when the newest METAR/TAF cycle no longer supports it.
+            lift_time = _parse_iso_utc(item.get("fog_lift_time_utc"))
+            lift_visibility = (
+                _as_non_negative_int(item.get("fog_lift_visibility_m"))
+                if lift_time is not None
+                else None
+            )
+            lift_basis = _clean_text(item.get("fog_lift_basis"), max_length=120)
+
+    points.sort(key=lambda point: point.time_utc)
+    if not points:
+        return []
+    if lift_time is not None and lift_time > points[-1].time_utc:
+        visibility = lift_visibility if lift_visibility is not None and lift_visibility >= 550 else 800
+        if lift_basis == "OPEN_METEO_SOLAR_MIXING_HEURISTIC":
+            visibility_source = "OPEN_METEO_RECOVERY_PROXY"
+            forecast_source = "OPEN_METEO_HEURISTIC"
+        else:
+            visibility_source = "TAF_RECOVERY_PROXY"
+            forecast_source = "LIVE_NOAA_TAF"
+        for offset_hours in (0, 2):
+            points.append(
+                WeatherPoint(
+                    time_utc=lift_time + timedelta(hours=offset_hours),
+                    operational_visibility_m=visibility,
+                    visibility_source=visibility_source,
+                    rvr_m=None,
+                    visibility_m=visibility,
+                    forecast=True,
+                    source=forecast_source,
+                )
+            )
+    return points
+
+
 def _live_airport(
     profile: AirportProfile,
     *,
@@ -476,9 +616,12 @@ def _live_airport(
     visibility_m = _as_non_negative_int(item.get("visibility_m"))
     temp_c = _as_int(item.get("temp_c"))
     dewpoint_c = _as_int(item.get("dewpoint_c"))
-    age_min = _as_non_negative_int(item.get("metar_age_min"))
+    # `metar_age_min` written by ingest is only accurate at ingest time. Prefer
+    # the immutable observation timestamp so freshness never drifts between
+    # scheduler invocations; use the stored field only for malformed rows.
+    age_min = _iso_age_minutes(item.get("observation_time_utc") or item.get("SK"), now)
     if age_min is None:
-        age_min = _iso_age_minutes(item.get("SK"), now)
+        age_min = _as_non_negative_int(item.get("metar_age_min"))
     if age_min is None:
         age_min = 0
     lvp_raw = item.get("lvp_active")

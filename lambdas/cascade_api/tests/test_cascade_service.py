@@ -48,12 +48,12 @@ def test_delhi_meltdown_cascade_uses_engine_and_audits_cedar_alternatives() -> N
     assert cascade["route"] == "BLR -> GOI"
     assert cascade["tail_reg"] == "VT-IJB"
     assert cascade["mode"] == "delhi_meltdown"
-    assert cascade["projected_delay_min"] == 135
-    assert cascade["projected_delay_range_min"] == [120, 150]
+    assert cascade["projected_delay_min"] == 136
+    assert cascade["projected_delay_range_min"] == [58, 273]
     assert cascade["recommendation"] == "HOLD_AT_HOME"
     assert cascade["airline_board_status"] == "ON_TIME"
     assert cascade["cleartail_status"] == "CASCADE_DELAY_LIKELY"
-    assert cascade["fog_lift_eta_ist"] == "10:45 IST"
+    assert cascade["fog_lift_eta_ist"] == "11:30 IST"
     assert cascade["provenance"] == {
         "weather": "REPLAY_ARCHIVE",
         "rotation": "PUBLISHED_ROTATION_MODEL",
@@ -65,21 +65,24 @@ def test_delhi_meltdown_cascade_uses_engine_and_audits_cedar_alternatives() -> N
     assert [hop["hop"] for hop in hops] == [1, 2, 3]
     assert [hop["airport"] for hop in hops] == ["VIDP", "VOHS", "VOBL"]
     assert hops[0]["city"] == "Delhi IGI"
-    assert hops[0]["rvr_m"] == 125
+    assert hops[0]["rvr_m"] == 150
     assert hops[0]["lvp_active"] is True
-    assert hops[0]["runway_rate_per_hr"] == 15
-    assert hops[0]["queue_backlog_min"] == 155
-    assert hops[0]["propagated_delay_min"] == 155
+    assert hops[0]["runway_rate_per_hr"] == 6
+    assert hops[0]["queue_backlog_min"] == 156
+    assert hops[0]["propagated_delay_min"] == 156
+    assert hops[0]["backlog_aircraft"] == 38.6
+    assert hops[0]["effective_capacity_per_hr"] == 6.0
+    assert hops[0]["demand_per_hr"] == 32.0
     assert hops[0]["metar_age_min"] == 12
     assert hops[1]["turnaround_slack_absorbed_min"] == 20
-    assert hops[1]["propagated_delay_min"] == 135
-    assert hops[1]["runway_rate_per_hr"] == 40
-    assert hops[2]["propagated_delay_min"] == 135
+    assert hops[1]["propagated_delay_min"] == 136
+    assert hops[1]["runway_rate_per_hr"] == 26
+    assert hops[2]["propagated_delay_min"] == 136
 
     alts = {alt["flight"]: alt for alt in cascade["alternatives"]}
     assert set(alts) == {"6E-519", "QP-1402"}
     assert alts["6E-519"]["upstream_origin"] == "VILK"
-    assert alts["6E-519"]["upstream_min_rvr_m"] == 175
+    assert alts["6E-519"]["upstream_min_rvr_m"] == 200
     assert alts["6E-519"]["touches_lvp_hub"] is True
     assert alts["6E-519"]["cedar_decision"] == "DENY"
     assert alts["6E-519"]["cedar_policy_id"] == "forbid-fog-tainted-rebook"
@@ -87,7 +90,7 @@ def test_delhi_meltdown_cascade_uses_engine_and_audits_cedar_alternatives() -> N
     assert alts["6E-519"]["cedar_audit_written"] is True
 
     assert alts["QP-1402"]["upstream_origin"] == "VABB"
-    assert alts["QP-1402"]["upstream_min_rvr_m"] == 6000
+    assert alts["QP-1402"]["upstream_min_rvr_m"] == 3000
     assert alts["QP-1402"]["touches_lvp_hub"] is False
     assert alts["QP-1402"]["fare_delta_inr"] == 2800
     assert alts["QP-1402"]["cedar_decision"] == "ALLOW"
@@ -142,7 +145,9 @@ def test_clear_morning_cascade_is_on_schedule_and_clean_alternatives_allowed() -
     )
 
     assert cascade["projected_delay_min"] == 0
-    assert cascade["projected_delay_range_min"] == [0, 15]
+    # The sensitivity band is strictly for the modeled runway/turnaround cascade;
+    # even pessimistic demand remains below clear-weather capacity, so it is zero-width.
+    assert cascade["projected_delay_range_min"] == [0, 0]
     assert cascade["recommendation"] == "PROCEED_NORMAL"
     assert cascade["cleartail_status"] == "ON_SCHEDULE"
     assert cascade["fog_lift_eta_ist"] is None
@@ -151,7 +156,7 @@ def test_clear_morning_cascade_is_on_schedule_and_clean_alternatives_allowed() -
     alts = {alt["flight"]: alt for alt in cascade["alternatives"]}
     # Both upstream origins are clear in the clear-morning replay -> both ALLOW.
     assert alts["6E-519"]["cedar_decision"] == "ALLOW"
-    assert alts["6E-519"]["upstream_min_rvr_m"] == 3500
+    assert alts["6E-519"]["upstream_min_rvr_m"] == 2000
     assert alts["QP-1402"]["cedar_decision"] == "ALLOW"
     assert [row["decision"] for row in table.audit_puts()] == ["ALLOW", "ALLOW"]
 
@@ -164,14 +169,20 @@ def test_other_curated_flight_ai504_propagates_vilk_fog() -> None:
         "AI-504", "delhi_meltdown", gate=services.gate, table=table
     )
 
-    # VILK (LVP) 155 -> VABB slack 25 absorbs 25 -> 130 -> VOMM 130.
-    assert cascade["projected_delay_min"] == 130
-    assert cascade["recommendation"] == "HOLD_AT_HOME"
+    # The real archive shows Lucknow recovering during the departure bank. The
+    # first-hop queue is only 28 min, and 25 min of turnaround slack leaves a
+    # small residual instead of the old hard-coded 155/130 min cascade.
+    assert cascade["projected_delay_min"] == 3
+    assert cascade["projected_delay_range_min"] == [0, 31]
+    assert cascade["recommendation"] == "PROCEED_NORMAL"
     assert cascade["route"] == "MAA -> PNQ"
+    assert cascade["fog_lift_eta_ist"] == "06:30 IST"
     assert cascade["hops"][0]["airport"] == "VILK"
-    assert cascade["hops"][0]["propagated_delay_min"] == 155
+    assert cascade["hops"][0]["runway_wait_min"] == 28
+    assert cascade["hops"][0]["propagated_delay_min"] == 28
+    assert cascade["hops"][0]["effective_capacity_per_hr"] == 4.5
     assert cascade["hops"][1]["turnaround_slack_absorbed_min"] == 25
-    assert cascade["hops"][1]["propagated_delay_min"] == 130
+    assert cascade["hops"][1]["propagated_delay_min"] == 3
 
 
 def test_live_mode_uses_live_snapshots_when_all_hops_are_live() -> None:
@@ -194,12 +205,98 @@ def test_live_mode_uses_live_snapshots_when_all_hops_are_live() -> None:
 
     assert cascade["provenance"]["weather"] == "LIVE_NOAA"
     assert cascade["projected_delay_min"] == 135
+    assert cascade["assessment_source"] == "STATIC_COMPATIBILITY_FALLBACK"
     assert cascade["hops"][0]["metar_age_min"] == 10
     # VILK has no live row, so its snapshot falls back to clear replay and is
     # evaluated honestly (not marked live).
-    assert cascade["alternatives"][0]["upstream_min_rvr_m"] == 3500
+    assert cascade["alternatives"][0]["upstream_min_rvr_m"] == 2000
     assert "LIVE_NOAA" in cascade["data_source_label"]
     assert "REPLAY_ARCHIVE fallback" in cascade["data_source_label"]
+
+
+def _put_live_weather_row(
+    table: FakeTable,
+    icao: str,
+    stamp: str,
+    visibility_m: int,
+    *,
+    lift_time: str | None = None,
+    lift_visibility_m: int | None = None,
+) -> None:
+    item = {
+        "PK": f"AIRPORT#{icao}",
+        "SK": f"TS#{stamp}",
+        "observation_time_utc": stamp,
+        "raw_metar": f"{icao} 170330Z 00000KT {visibility_m:04d} NSC 10/08 Q1018",
+        "rvr_m": visibility_m,
+        "measured_rvr_m": visibility_m,
+        "visibility_m": visibility_m,
+        "operational_visibility_m": visibility_m,
+        "rvr_source": "MEASURED_RVR",
+        "lvp_active": visibility_m < 550,
+        "metar_age_min": 0,
+        "fog_lift_ist": "10:45 IST" if lift_time else None,
+        "fog_lift_time_utc": lift_time,
+        "fog_lift_visibility_m": lift_visibility_m,
+        "source": "LIVE_NOAA",
+    }
+    table.items[(item["PK"], item["SK"])] = item
+
+
+def test_live_mode_uses_dynamodb_history_and_taf_recovery_in_time_aware_queue() -> None:
+    table = FakeTable()
+    # Dense fog existed before the 06:00 IST (00:30 UTC) VIDP departure bank,
+    # so the queue integrator has real history rather than a single latest row.
+    for stamp in ("2026-12-16T20:00:00+00:00", "2026-12-17T03:30:00+00:00"):
+        _put_live_weather_row(
+            table,
+            "VIDP",
+            stamp,
+            150,
+            lift_time="2026-12-17T05:15:00+00:00" if stamp.endswith("03:30:00+00:00") else None,
+            lift_visibility_m=1200 if stamp.endswith("03:30:00+00:00") else None,
+        )
+    for icao in ("VOHS", "VOBL"):
+        for stamp in ("2026-12-16T20:00:00+00:00", "2026-12-17T03:30:00+00:00"):
+            _put_live_weather_row(table, icao, stamp, 6000)
+    services = _services(table=table, clock=lambda: FIXED_NOW)
+
+    cascade = build_cascade("6E-214", "live", gate=services.gate, table=table, now=FIXED_NOW)
+
+    assert cascade["assessment_source"] == "TIME_AWARE_QUEUE_MODEL"
+    assert cascade["projected_delay_min"] == 282
+    assert cascade["projected_delay_range_min"] == [155, 318]
+    assert cascade["fog_lift_eta_ist"] == "10:45 IST"
+    first = cascade["hops"][0]
+    assert first["runway_wait_min"] == 302
+    assert first["backlog_aircraft"] == 38.6
+    assert first["effective_capacity_per_hr"] == 6.0
+    assert first["demand_per_hr"] == 32.0
+    assert first["assessment_source"] == "TIME_AWARE_QUEUE_MODEL"
+
+
+def test_live_mode_marks_mixed_hop_weather_provenance_honestly() -> None:
+    table = FakeTable()
+    now = FIXED_NOW
+    # Only two of the three rotation airports have live rows. Even though the
+    # sparse history correctly falls back to the compatibility model, the API
+    # must not erase the fact that part of the chain is live.
+    for icao in ("VIDP", "VOHS"):
+        table.items[(f"AIRPORT#{icao}", "TS#2026-12-17T03:50:00+00:00")] = {
+            "PK": f"AIRPORT#{icao}",
+            "SK": "TS#2026-12-17T03:50:00+00:00",
+            "raw_metar": f"{icao} 170350Z 00000KT 1200 NSC 10/08 Q1018",
+            "rvr_m": 1200,
+            "visibility_m": 1200,
+            "lvp_active": False,
+            "source": "LIVE_NOAA",
+        }
+    services = _services(table=table, clock=lambda: now)
+
+    cascade = build_cascade("6E-214", "live", gate=services.gate, table=table, now=now)
+
+    assert cascade["provenance"]["weather"] == "MIXED_LIVE_AND_REPLAY"
+    assert "MIXED" not in cascade["provenance"]["rotation"]
 
 
 def test_live_mode_with_only_replay_fallbacks_reports_replay_provenance() -> None:
@@ -408,3 +505,40 @@ def test_audit_ttl_uses_configured_days() -> None:
     rows = table.audit_puts()
     assert len(rows) == 2  # same clock overwrites same PK/SK, but both attempted
     assert all(row["ttl"] == int(now.timestamp()) + 7 * 86400 for row in rows)
+
+
+def test_delhi_meltdown_uses_time_aware_archive_physics_not_static_155() -> None:
+    table = FakeTable()
+    services = _services(table=table)
+
+    cascade = build_cascade("6E-214", "delhi_meltdown", gate=services.gate, table=table)
+
+    assert cascade["assessment_source"] == "TIME_AWARE_QUEUE_MODEL"
+    assert 120 <= cascade["projected_delay_min"] <= 160
+    assert cascade["projected_delay_min"] != 155
+    assert cascade["projected_delay_range_min"][0] < cascade["projected_delay_min"] < cascade["projected_delay_range_min"][1]
+
+    first = cascade["hops"][0]
+    assert first["assessment_source"] == "TIME_AWARE_QUEUE_MODEL"
+    assert first["visibility_source"] == "MEASURED_RVR"
+    assert first["operational_visibility_m"] == 150
+    assert first["runway_rate_per_hr"] == 6
+    assert first["backlog_aircraft"] > 0
+    assert first["runway_wait_min"] > 0
+    assert first["queue_backlog_min"] == first["runway_wait_min"]
+
+
+def test_replay_mode_uses_machine_readable_fixture_rotation(monkeypatch: pytest.MonkeyPatch) -> None:
+    import copy
+
+    import catalog
+
+    fixture = copy.deepcopy(catalog.load_fixture("delhi_meltdown_replay.json"))
+    fixture["rotations"]["6E-214"]["hops"][0]["scheduled_ist"] = "06:30"
+    monkeypatch.setitem(catalog._FIXTURE_CACHE, "delhi_meltdown_replay.json", fixture)
+    services = _services()
+
+    cascade = build_cascade("6E-214", "delhi_meltdown", gate=services.gate, table=services.table)
+
+    assert cascade["hops"][0]["scheduled_ist"] == "06:30"
+    assert cascade["assessment_source"] == "TIME_AWARE_QUEUE_MODEL"

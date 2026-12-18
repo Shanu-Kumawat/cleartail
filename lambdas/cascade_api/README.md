@@ -11,7 +11,7 @@ is `handler.py`.
 | `audit.py` | DynamoDB audit writer + GSI1 audit reader following `contracts/dynamodb-schema.md`. |
 | `gate.py` | `PolicyGate`: combines authorization + audit; downgrades ANY allow whose audit write fails. |
 | `catalog.py` | 11-airport catalog, curated flights, replay fixture loader, and labelled DynamoDB live snapshot reader. |
-| `cascade_service.py` | Runs `cleartail_engine.propagate_tail_cascade` and evaluates every alternative through `PolicyGate.recommend_switch`. |
+| `cascade_service.py` | Runs the time-aware `cleartail_engine.simulate_tail_cascade` replay/live timeline model (with the legacy scalar adapter only as a sparse-data compatibility fallback) and evaluates every alternative through `PolicyGate.recommend_switch`. |
 | `copilot.py` | Cedar-gated fact explanation, minimal SigV4 Bedrock Mantle client, strict numeric-claim fact verifier, and deterministic EN/HI template fallback. |
 | `handler.py` | API Gateway HTTP API v2 router for the five routes below. |
 | `scripts/live_smoke.py` | Stdlib-only live smoke test for the deployed API (no AWS credentials needed). |
@@ -158,5 +158,5 @@ python -m pytest policies/tests lambdas/cascade_api/tests lambdas/polly_voice/te
 
 Tests use injected fake AVP clients, fake DynamoDB tables, fake Mantle
 responses, and fake S3/Polly/SNS clients. No AWS credentials or network calls
-are needed. Local suite count: **416 passed** (69 Cedar + 279 cascade API + 68
-voice).
+are needed. Local suite count after the time-aware engine integration: **425 passed**
+(69 Cedar + 288 cascade API + 68 voice).

@@ -11,6 +11,17 @@ import type {
   GateHoldDecisionPayload,
 } from "../types/cleartail";
 
+const SAMPLE_CASCADE_FIXTURE: CascadeResponse = {
+  ...sampleCascade,
+  mode: sampleCascade.mode as CascadeResponse["mode"],
+  provenance: sampleCascade.provenance as CascadeResponse["provenance"],
+  alternatives: sampleCascade.alternatives as CascadeResponse["alternatives"],
+  projected_delay_range_min: [
+    sampleCascade.projected_delay_range_min[0] ?? 0,
+    sampleCascade.projected_delay_range_min[1] ?? 0,
+  ],
+};
+
 export interface FlightOption {
   flight: string;
   label: string;
@@ -237,7 +248,7 @@ export function buildMockAirports(mode: DemoMode): AirportStatus[] {
 export function buildMockCascade(flight: string, mode: DemoMode): CascadeResponse {
   if (flight === "6E-214" && mode === "delhi_meltdown") {
     return {
-      ...(sampleCascade as CascadeResponse),
+      ...(SAMPLE_CASCADE_FIXTURE),
       data_source_label: "REPLAY_ARCHIVE (contracts/fixtures/sample_cascade.json)",
     };
   }
@@ -289,7 +300,7 @@ export function buildMockCascade(flight: string, mode: DemoMode): CascadeRespons
     recommendation: hasDelay ? "HOLD_AT_HOME" : "PROCEED_NORMAL",
     fog_lift_eta_ist: firstFogSnap?.fog_lift_ist ?? null,
     hops,
-    alternatives: (sampleCascade as CascadeResponse).alternatives,
+    alternatives: (SAMPLE_CASCADE_FIXTURE).alternatives,
     data_source_label: "CONTRACT_FIXTURE_FALLBACK",
   };
 }
