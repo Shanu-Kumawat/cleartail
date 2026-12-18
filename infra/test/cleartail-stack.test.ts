@@ -56,9 +56,23 @@ describe("ClearTailStack security, Step Functions, Cedar & new-project guardrail
     expect(defStr).toContain("SafeTimeoutReminder");
   });
 
-  it("provisions Amazon Verified Permissions Policy Store with 7 Cedar policies (1 permit + 6 forbid)", () => {
+  it("provisions Amazon Verified Permissions Policy Store with 10 Cedar policies (4 permits + 6 forbids) and policy map", () => {
     template.resourceCountIs("AWS::VerifiedPermissions::PolicyStore", 1);
-    template.resourceCountIs("AWS::VerifiedPermissions::Policy", 7);
+    template.resourceCountIs("AWS::VerifiedPermissions::Policy", 10);
+
+    const fns = template.findResources("AWS::Lambda::Function", {
+      Properties: { Runtime: "python3.12" },
+    });
+    for (const fn of Object.values(fns)) {
+      expect(fn.Properties.Environment.Variables.CEDAR_POLICY_ID_MAP).toBeDefined();
+    }
+
+    // Verify workflow, cascade, and polly_voice all have verifiedpermissions:IsAuthorized
+    const policies = Object.values(template.findResources("AWS::IAM::Policy"));
+    const avpGrants = policies.filter((p) =>
+      JSON.stringify(p.Properties.PolicyDocument).includes("verifiedpermissions:IsAuthorized")
+    );
+    expect(avpGrants.length).toBe(3);
   });
 
   it("provisions CloudWatch Dashboard, silent-ingest Alarm, and optional CloudFront OAC", () => {
