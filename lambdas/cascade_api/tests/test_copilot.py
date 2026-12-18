@@ -7,7 +7,9 @@ import pytest
 
 from conftest import FIXED_NOW, FakeAVP, FakeTable, cedar_simulator, make_settings
 from copilot import (
+    MANTLE_SERVICE,
     MantleClient,
+    _default_signed_post,
     answer_copilot,
     build_fact_sheet,
     build_template_answer,
@@ -379,6 +381,152 @@ def test_extract_mantle_content_rejects_malformed_shapes() -> None:
     assert _extract_mantle_content({"choices": [None]}) is None
     assert _extract_mantle_content({"choices": [{"message": {"content": "  "}}]}) is None
     assert _extract_mantle_content({"choices": [{"message": {"content": 5}}]}) is None
+
+
+def test_mantle_client_accepts_2xx_legacy_text_and_rejects_error_payloads() -> None:
+    def make(status: int, raw: bytes) -> MantleClient:
+        return MantleClient("https://x", "m", "r", post_fn=lambda *_: (status, raw))
+
+    assert (
+        make(201, b'{"choices":[{"text":" Legacy 135 "}]}').complete([])
+        == "Legacy 135"
+    )
+    assert (
+        make(200, b'{"error":{"message":"model not supported"}}').complete([]) is None
+    )
+    assert (
+        make(500, b'{"choices":[{"message":{"content":"bad"}}]}').complete([]) is None
+    )
+
+
+def _install_fake_aws_and_httpx(
+    monkeypatch: pytest.MonkeyPatch, *, credentials: bool = True
+) -> dict[str, Any]:
+    """Install stand-in boto3/botocore/httpx modules for the SigV4 transport."""
+
+    import sys
+    import types
+
+    calls: dict[str, Any] = {}
+
+    class FakeCredentials:
+        def get_frozen_credentials(self) -> "FakeCredentials":
+            return self
+
+    class FakeSession:
+        def __init__(self, region_name: str | None = None) -> None:
+            calls["session_region"] = region_name
+
+        def get_credentials(self) -> FakeCredentials | None:
+            return FakeCredentials() if credentials else None
+
+    class FakeAWSRequest:
+        def __init__(
+            self,
+            method: str,
+            url: str,
+            data: bytes | None = None,
+            headers: dict[str, str] | None = None,
+        ) -> None:
+            calls["method"] = method
+            calls["request_url"] = url
+            calls["request_body"] = data
+            self.headers = dict(headers or {})
+
+        def prepare(self) -> "FakeAWSRequest":
+            return self
+
+    class FakeSigV4Auth:
+        def __init__(self, creds: Any, service: str, region: str) -> None:
+            calls["sigv4_service"] = service
+            calls["signing_region"] = region
+
+        def add_auth(self, request: FakeAWSRequest) -> None:
+            request.headers["Authorization"] = (
+                "AWS4-HMAC-SHA256 "
+                "Credential=AKIDEXAMPLE/20261218/ap-southeast-2/bedrock-mantle/aws4_request, "
+                "SignedHeaders=content-type;host;x-amz-date, Signature=deadbeef"
+            )
+            request.headers["X-Amz-Date"] = "20261218T000000Z"
+
+    class FakeResponse:
+        status_code = 200
+        content = b'{"choices":[{"message":{"content":"ok"}}]}'
+
+    class FakeClient:
+        def __init__(self, timeout: float | None = None) -> None:
+            calls["httpx_timeout"] = timeout
+
+        def __enter__(self) -> "FakeClient":
+            return self
+
+        def __exit__(self, *exc: Any) -> bool:
+            return False
+
+        def post(
+            self, url: str, content: bytes | None = None, headers: dict[str, str] | None = None
+        ) -> FakeResponse:
+            calls["post_url"] = url
+            calls["post_content"] = content
+            calls["post_headers"] = headers
+            return FakeResponse()
+
+    boto3_mod = types.ModuleType("boto3")
+    boto3_mod.Session = FakeSession  # type: ignore[attr-defined]
+    botocore_mod = types.ModuleType("botocore")
+    auth_mod = types.ModuleType("botocore.auth")
+    auth_mod.SigV4Auth = FakeSigV4Auth  # type: ignore[attr-defined]
+    awsrequest_mod = types.ModuleType("botocore.awsrequest")
+    awsrequest_mod.AWSRequest = FakeAWSRequest  # type: ignore[attr-defined]
+    botocore_mod.auth = auth_mod  # type: ignore[attr-defined]
+    botocore_mod.awsrequest = awsrequest_mod  # type: ignore[attr-defined]
+    httpx_mod = types.ModuleType("httpx")
+    httpx_mod.Client = FakeClient  # type: ignore[attr-defined]
+
+    monkeypatch.setitem(sys.modules, "boto3", boto3_mod)
+    monkeypatch.setitem(sys.modules, "botocore", botocore_mod)
+    monkeypatch.setitem(sys.modules, "botocore.auth", auth_mod)
+    monkeypatch.setitem(sys.modules, "botocore.awsrequest", awsrequest_mod)
+    monkeypatch.setitem(sys.modules, "httpx", httpx_mod)
+    return calls
+
+
+def test_default_signed_post_signs_with_bedrock_mantle_service_and_posts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls = _install_fake_aws_and_httpx(monkeypatch)
+    url = "https://bedrock-mantle.ap-southeast-2.api.aws/v1/chat/completions"
+
+    status, content = _default_signed_post(
+        url, b'{"model":"openai.gpt-oss-120b"}', 7.5, "ap-southeast-2"
+    )
+
+    assert status == 200
+    assert content == b'{"choices":[{"message":{"content":"ok"}}]}'
+    assert calls["session_region"] == "ap-southeast-2"
+    assert calls["sigv4_service"] == MANTLE_SERVICE == "bedrock-mantle"
+    assert calls["signing_region"] == "ap-southeast-2"
+    assert calls["method"] == "POST"
+    assert calls["request_url"] == url
+    assert calls["request_body"] == b'{"model":"openai.gpt-oss-120b"}'
+    assert calls["httpx_timeout"] == 7.5
+    assert calls["post_url"] == url
+    assert calls["post_content"] == b'{"model":"openai.gpt-oss-120b"}'
+    headers = calls["post_headers"]
+    assert headers["Authorization"].startswith("AWS4-HMAC-SHA256 ")
+    assert "/bedrock-mantle/aws4_request" in headers["Authorization"]
+    assert headers["X-Amz-Date"] == "20261218T000000Z"
+    assert headers["content-type"] == "application/json"
+    assert headers["accept"] == "application/json"
+
+
+def test_default_signed_post_requires_credentials(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _install_fake_aws_and_httpx(monkeypatch, credentials=False)
+
+    with pytest.raises(RuntimeError):
+        _default_signed_post("https://example.invalid", b"{}", 1.0, "ap-southeast-2")
 
 
 # ---------------------------------------------------------------------------

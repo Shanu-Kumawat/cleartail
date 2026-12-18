@@ -399,6 +399,8 @@ def verify_ai_answer(
 # Bedrock Mantle client (OpenAI-compatible chat completions, SigV4 signed)
 # ---------------------------------------------------------------------------
 
+MANTLE_SERVICE = "bedrock-mantle"
+
 
 def _default_signed_post(
     url: str, body: bytes, timeout_seconds: float, region: str
@@ -421,11 +423,27 @@ def _default_signed_post(
         raise RuntimeError("No AWS credentials available for Bedrock Mantle")
     frozen = credentials.get_frozen_credentials()
     request = AWSRequest(method="POST", url=url, data=body, headers=headers)
-    SigV4Auth(frozen, "bedrock-mantle", region).add_auth(request)
+    SigV4Auth(frozen, MANTLE_SERVICE, region).add_auth(request)
     signed_headers = dict(request.prepare().headers)
     with httpx.Client(timeout=timeout_seconds) as client:
         response = client.post(url, content=body, headers=signed_headers)
     return int(response.status_code), response.content
+
+
+def _extract_content_text(content: Any) -> str | None:
+    if isinstance(content, str):
+        text = content.strip()
+        return text or None
+    if isinstance(content, list):
+        parts: list[str] = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and type(part.get("text")) is str:
+                parts.append(part["text"])
+        text = "".join(parts).strip()
+        return text or None
+    return None
 
 
 def _extract_mantle_content(data: Any) -> str | None:
@@ -438,20 +456,14 @@ def _extract_mantle_content(data: Any) -> str | None:
     if not isinstance(choice, dict):
         return None
     message = choice.get("message")
-    if not isinstance(message, dict):
-        return None
-    content = message.get("content")
-    if isinstance(content, str):
-        text = content.strip()
-        return text or None
-    if isinstance(content, list):
-        parts: list[str] = []
-        for part in content:
-            if isinstance(part, str):
-                parts.append(part)
-            elif isinstance(part, dict) and type(part.get("text")) is str:
-                parts.append(part["text"])
-        text = "".join(parts).strip()
+    if isinstance(message, dict):
+        text = _extract_content_text(message.get("content"))
+        if text is not None:
+            return text
+    # Legacy completions shape: {"choices": [{"text": "..."}]}
+    legacy_text = choice.get("text")
+    if isinstance(legacy_text, str):
+        text = legacy_text.strip()
         return text or None
     return None
 
@@ -496,9 +508,13 @@ class MantleClient:
             status, raw_body = self._post_fn(
                 self._endpoint, body, self._timeout_seconds, self._region
             )
-        except Exception:
+        except Exception as exc:
+            logger.warning("Bedrock Mantle request failed: %s", type(exc).__name__)
             return None
-        if status != 200:
+        if not (200 <= status < 300):
+            # Log only the status code: response bodies may contain account or
+            # request detail and must not reach user-facing output.
+            logger.warning("Bedrock Mantle returned HTTP %s", status)
             return None
         try:
             decoded = (
@@ -508,8 +524,12 @@ class MantleClient:
             )
             data = json.loads(decoded)
         except (TypeError, ValueError, UnicodeDecodeError):
+            logger.warning("Bedrock Mantle returned a non-JSON response")
             return None
-        return _extract_mantle_content(data)
+        content = _extract_mantle_content(data)
+        if content is None:
+            logger.warning("Bedrock Mantle response had no message content")
+        return content
 
 
 def _copilot_messages(
