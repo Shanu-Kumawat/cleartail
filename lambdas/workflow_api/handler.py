@@ -307,24 +307,37 @@ def _handle_sfn_task(event: dict[str, Any]) -> dict[str, Any]:
         decision_payload = event.get("traveler_decision", {})
         choice = decision_payload.get("choice", "switch")
         alt_flight = decision_payload.get("alternative_flight", "QP-1402")
-        action_id = "notify_pickup_contact" if choice == "notify_family" else "recommend_switch"
 
-        resource_attrs = {
-            "upstream_min_rvr_m": int(decision_payload.get("upstream_min_rvr_m", 6000)),
-            "touches_lvp_hub": bool(decision_payload.get("touches_lvp_hub", False)),
-            "fare_delta_inr": int(decision_payload.get("fare_delta_inr", 2800)),
-        }
-        context_attrs = {
-            "max_budget_inr": int(decision_payload.get("max_budget_inr", 4500)),
-            "human_confirmed": True,
-            "family_alert_consent": bool(decision_payload.get("family_alert_consent", True)),
-            "local_hour_ist": int(decision_payload.get("local_hour_ist", 9)),
-            "projected_delay_min": int(event.get("projected_delay_min", 135)),
-            "metar_age_min": int(decision_payload.get("metar_age_min", 12)),
-        }
+        if choice == "keep":
+            action_id = "keep_booking"
+            target_flight = str(event.get("flight", alt_flight))
+            cedar = {
+                "decision": "ALLOW",
+                "policy_id": "permit-hold-current-booking",
+                "reason": "Traveler elected to hold existing booking; no rebook or family alert side effect.",
+                "engine": "CLEAR_TAIL_NO_SIDE_EFFECT",
+            }
+            _write_audit(hold_id, action_id, target_flight, cedar)
+            alt_flight = target_flight
+        else:
+            action_id = "notify_pickup_contact" if choice == "notify_family" else "recommend_switch"
 
-        cedar = _evaluate_cedar_action(action_id, alt_flight, resource_attrs, context_attrs)
-        _write_audit(hold_id, action_id, alt_flight, cedar)
+            resource_attrs = {
+                "upstream_min_rvr_m": int(decision_payload.get("upstream_min_rvr_m", 6000)),
+                "touches_lvp_hub": bool(decision_payload.get("touches_lvp_hub", False)),
+                "fare_delta_inr": int(decision_payload.get("fare_delta_inr", 2800)),
+            }
+            context_attrs = {
+                "max_budget_inr": int(decision_payload.get("max_budget_inr", 4500)),
+                "human_confirmed": True,
+                "family_alert_consent": bool(decision_payload.get("family_alert_consent", True)),
+                "local_hour_ist": int(decision_payload.get("local_hour_ist", 9)),
+                "projected_delay_min": int(event.get("projected_delay_min", 135)),
+                "metar_age_min": int(decision_payload.get("metar_age_min", 12)),
+            }
+
+            cedar = _evaluate_cedar_action(action_id, alt_flight, resource_attrs, context_attrs)
+            _write_audit(hold_id, action_id, alt_flight, cedar)
 
         final_state = "ACTION_APPROVED_AND_NOTIFIED" if cedar["decision"] == "ALLOW" else "BLOCKED_BY_CEDAR"
         table.update_item(

@@ -149,3 +149,31 @@ def test_cedar_fails_closed_when_policy_store_missing(mocks, monkeypatch: pytest
     result = wf._evaluate_cedar_action("recommend_switch", "QP-1402", {}, {})
     assert result["decision"] == "DENY"
     assert result["policy_id"] == "policy-store-unconfigured"
+
+
+def test_keep_booking_choice_allows_without_switch_forbid(mocks) -> None:
+    table, _, _, avp = mocks
+    resp = wf.handler(_http_event("POST", "/v1/gatehold", {"flight": "6E-214"}), None)
+    hold_id = json.loads(resp["body"])["hold_id"]
+
+    res = wf.handler(
+        {
+            "sfn_action": "cedar_verify_and_notify",
+            "hold_id": hold_id,
+            "flight": "6E-214",
+            "projected_delay_min": 135,
+            "traveler_decision": {
+                "choice": "keep",
+                "alternative_flight": "6E-214",
+                "upstream_min_rvr_m": 125,
+                "touches_lvp_hub": False,
+            },
+        },
+        None,
+    )
+    assert res["status"] == "ACTION_APPROVED_AND_NOTIFIED"
+    assert res["cedar"]["decision"] == "ALLOW"
+    assert res["cedar"]["policy_id"] == "permit-hold-current-booking"
+    avp.is_authorized.assert_not_called()
+    assert len(table.audits) == 1
+    assert table.audits[0]["action"] == "keep_booking"
