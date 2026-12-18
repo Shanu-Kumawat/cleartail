@@ -39,16 +39,22 @@ const VALID_ROUTES = new Set<AppRoute>([
   "/endpoints",
 ]);
 
-function normalizePath(pathname: string): AppRoute {
-  if (pathname === "/" || pathname === "") return "/radar";
-  const clean = pathname.replace(/\/+$/, "") as AppRoute;
+function normalizePath(raw: string): AppRoute {
+  const withoutHash = raw.replace(/^#/, "");
+  if (withoutHash === "/" || withoutHash === "") return "/radar";
+  const clean = withoutHash.replace(/\/+$/, "") as AppRoute;
   return VALID_ROUTES.has(clean) ? clean : "/radar";
 }
 
+function readCurrentRoute(): AppRoute {
+  if (window.location.hash && window.location.hash.startsWith("#/")) {
+    return normalizePath(window.location.hash);
+  }
+  return normalizePath(window.location.pathname);
+}
+
 export default function App() {
-  const [route, setRoute] = useState<AppRoute>(() =>
-    normalizePath(window.location.pathname)
-  );
+  const [route, setRoute] = useState<AppRoute>(() => readCurrentRoute());
   const [mode, setMode] = useState<DemoMode>("delhi_meltdown");
   const [flight, setFlight] = useState<string>("6E-214");
   const [usingLiveApi, setUsingLiveApi] = useState<boolean>(() => Boolean(getApiBase()));
@@ -70,16 +76,21 @@ export default function App() {
 
   const navigate = useCallback((nextRoute: AppRoute) => {
     setRoute(nextRoute);
-    if (window.location.pathname !== nextRoute) {
-      window.history.pushState(null, "", nextRoute);
+    const nextHash = `#${nextRoute}`;
+    if (window.location.hash !== nextHash) {
+      window.history.pushState(null, "", nextHash);
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   useEffect(() => {
-    const onPop = () => setRoute(normalizePath(window.location.pathname));
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    const onNavChange = () => setRoute(readCurrentRoute());
+    window.addEventListener("popstate", onNavChange);
+    window.addEventListener("hashchange", onNavChange);
+    return () => {
+      window.removeEventListener("popstate", onNavChange);
+      window.removeEventListener("hashchange", onNavChange);
+    };
   }, []);
 
   const pingHealth = useCallback(async () => {
@@ -125,11 +136,7 @@ export default function App() {
   };
 
   const handleOpenGateHold = () => {
-    setRoute("/gatehold");
-    if (window.location.pathname !== "/gatehold") {
-      window.history.pushState(null, "", "/gatehold");
-    }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    navigate("/gatehold");
     setAutoGateHoldToken((n) => n + 1);
   };
 

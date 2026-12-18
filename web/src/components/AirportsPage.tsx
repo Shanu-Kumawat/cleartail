@@ -32,7 +32,11 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh }: AirportsPageP
           </p>
         </div>
         <div className="header-actions">
-          <span className="tag">{fromLiveApi ? "Live Weather Feed" : "Replay Archive"}</span>
+          <span className="tag">
+            {fromLiveApi && airports[0]?.source === "LIVE_NOAA"
+              ? "Live NOAA METAR"
+              : "Replay Archive"}
+          </span>
           <button
             type="button"
             className="btn-secondary"

@@ -476,7 +476,9 @@ export function GateHoldTab({
                   ? "Safety Rule Blocked This Action"
                   : hold.status === "GREEN_LIGHT_TO_LEAVE"
                     ? "Green Light — Safe to Leave for the Airport!"
-                    : "Confirmed & Notification Sent"}
+                    : hold.status === "TIMED_OUT_SAFE_REMINDER"
+                      ? "Timed Out — Safe Reminder Sent"
+                      : "Confirmed & Notification Sent"}
               </h3>
               <p className="muted-sm" style={{ marginTop: 6 }}>
                 {hold.cedar_result?.reason ||

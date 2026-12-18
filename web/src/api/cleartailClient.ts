@@ -22,7 +22,8 @@ import type {
   VoiceResponse,
 } from "../types/cleartail";
 
-export const DEPLOYED_AWS_API_URL = "https://lohifh2szi.execute-api.ap-southeast-2.amazonaws.com";
+export const DEPLOYED_AWS_API_URL =
+  (import.meta.env.VITE_API_BASE_URL || "https://je81la0ru6.execute-api.ap-southeast-2.amazonaws.com").replace(/\/+$/, "");
 
 const ENV_API_BASE = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
 let runtimeApiBase = ENV_API_BASE;

@@ -56,7 +56,11 @@ export function CascadeRadarTab({
               {isHold ? "STAY AT HOME FOR NOW" : "ON TIME · LEAVE AS PLANNED"}
             </span>
             <span className="tag subtle">
-              {cascade.provenance.weather === "LIVE_NOAA" ? "Live Weather" : "Sample Fog Day"}
+              {cascade.provenance.weather === "LIVE_NOAA"
+                ? "Live Weather"
+                : cascade.mode === "clear_morning"
+                  ? "Replay: Clear Morning"
+                  : "Replay: Fog Day"}
             </span>
           </div>
 
