@@ -89,94 +89,169 @@ export class ClearTailStack extends cdk.Stack {
       displayName: "ClearTail Fog Cascade Alerts",
     });
 
-    // 4. Amazon Verified Permissions — Managed AWS Cedar Policy Store + 6 Fail-Closed Policies
+    // 4. Amazon Verified Permissions — Managed AWS Cedar Policy Store + 10 Hardened Policies (4 narrow permits + 6 forbids)
     this.policyStore = new verifiedpermissions.CfnPolicyStore(this, "ClearTailCedarStore", {
       description: "ClearTail fail-closed Cedar policies guarding flight switches & family pickup alerts",
       validationSettings: { mode: "OFF" },
     });
 
-    const cedarStatements: Array<{ id: string; desc: string; statement: string }> = [
+    const cedarStatements: Array<{ constructId: string; logicalId: string; desc: string; statement: string }> = [
       {
-        id: "PermitVerifiedActions",
-        desc: "Baseline permit for ClearTail co-pilot actions (narrowed by 6 fail-closed forbid policies)",
+        constructId: "PermitViewFlightFacts",
+        logicalId: "permit-view-flight-facts",
+        desc: "Read-only flight-fact retrieval. No side effects.",
         statement: `permit (
   principal == ClearTail::Agent::"cleartail-copilot",
-  action in [ClearTail::Action::"recommend_switch", ClearTail::Action::"notify_pickup_contact"],
-  resource
+  action == ClearTail::Action::"view_flight_facts",
+  resource is ClearTail::FlightOption
 );`,
       },
       {
-        id: "ForbidFogTaintedRebook",
+        constructId: "PermitCleanRebook",
+        logicalId: "permit-clean-rebook",
+        desc: "Recommendation only when all safety facts are present, in range, and fog-isolated.",
+        statement: `permit (
+  principal == ClearTail::Agent::"cleartail-copilot",
+  action == ClearTail::Action::"recommend_switch",
+  resource is ClearTail::FlightOption
+) when {
+  resource has upstream_min_rvr_m &&
+  resource has touches_lvp_hub &&
+  resource has fare_delta_inr &&
+  context has max_budget_inr &&
+  context has metar_age_min &&
+  resource.upstream_min_rvr_m >= 0 &&
+  resource.upstream_min_rvr_m >= 550 &&
+  resource.touches_lvp_hub == false &&
+  resource.fare_delta_inr >= 0 &&
+  context.max_budget_inr >= 0 &&
+  resource.fare_delta_inr <= context.max_budget_inr &&
+  context.metar_age_min >= 0 &&
+  context.metar_age_min <= 90
+};`,
+      },
+      {
+        constructId: "PermitConsentedNotify",
+        logicalId: "permit-consented-notify",
+        desc: "Family/pickup notification only with explicit consent and outside protected quiet hours.",
+        statement: `permit (
+  principal == ClearTail::Agent::"cleartail-copilot",
+  action == ClearTail::Action::"notify_pickup_contact",
+  resource is ClearTail::FlightOption
+) when {
+  context has family_alert_consent &&
+  context has local_hour_ist &&
+  context has projected_delay_min &&
+  context.family_alert_consent == true &&
+  context.local_hour_ist >= 0 &&
+  context.local_hour_ist <= 23 &&
+  context.projected_delay_min >= 0 &&
+  (context.local_hour_ist >= 7 || context.projected_delay_min > 120)
+};`,
+      },
+      {
+        constructId: "PermitVerifiedFinalize",
+        logicalId: "permit-verified-finalize",
+        desc: "Finalization reserved for GateHold workflow after server-verified human confirmation.",
+        statement: `permit (
+  principal == ClearTail::Workflow::"gatehold",
+  action == ClearTail::Action::"finalize_rebook",
+  resource is ClearTail::FlightOption
+) when {
+  context has human_confirmation_verified &&
+  context.human_confirmation_verified == true
+};`,
+      },
+      {
+        constructId: "ForbidFogTaintedRebook",
+        logicalId: "forbid-fog-tainted-rebook",
         desc: "Policy 1: Never recommend an alternative flight whose incoming aircraft touches an LVP fog hub",
         statement: `forbid (
   principal == ClearTail::Agent::"cleartail-copilot",
   action == ClearTail::Action::"recommend_switch",
-  resource
+  resource is ClearTail::FlightOption
 ) when {
-  resource.upstream_min_rvr_m < 550 ||
-  resource.touches_lvp_hub == true
+  resource has upstream_min_rvr_m &&
+  resource has touches_lvp_hub &&
+  (resource.upstream_min_rvr_m < 550 || resource.touches_lvp_hub == true)
 };`,
       },
       {
-        id: "ForbidOverBudgetSwitch",
+        constructId: "ForbidOverBudgetSwitch",
+        logicalId: "forbid-over-budget-switch",
         desc: "Policy 2: Respect traveler fare delta ceiling",
         statement: `forbid (
   principal == ClearTail::Agent::"cleartail-copilot",
   action == ClearTail::Action::"recommend_switch",
-  resource
+  resource is ClearTail::FlightOption
 ) when {
+  resource has fare_delta_inr &&
+  context has max_budget_inr &&
   resource.fare_delta_inr > context.max_budget_inr
 };`,
       },
       {
-        id: "RequireHumanConfirmRebook",
-        desc: "Policy 3: Agent may propose switches, never auto-finalize without human confirmation",
+        constructId: "RequireHumanConfirmRebook",
+        logicalId: "require-human-confirm-rebook",
+        desc: "Policy 3: Agent must never finalize/cancel/rebook; only GateHold with server-verified confirmation",
         statement: `forbid (
-  principal == ClearTail::Agent::"cleartail-copilot",
+  principal,
   action == ClearTail::Action::"finalize_rebook",
-  resource
-) unless {
-  context.human_confirmed == true
+  resource is ClearTail::FlightOption
+) when {
+  principal == ClearTail::Agent::"cleartail-copilot" ||
+  !(context has human_confirmation_verified &&
+    context.human_confirmation_verified == true)
 };`,
       },
       {
-        id: "ForbidUnconsentedFamilyAlert",
+        constructId: "ForbidUnconsentedFamilyAlert",
+        logicalId: "forbid-unconsented-family-alert",
         desc: "Policy 4: Never alert family pickup contacts without explicit traveler opt-in",
         statement: `forbid (
   principal == ClearTail::Agent::"cleartail-copilot",
   action == ClearTail::Action::"notify_pickup_contact",
-  resource
+  resource is ClearTail::FlightOption
 ) when {
-  context.family_alert_consent == false
+  !(context has family_alert_consent &&
+    context.family_alert_consent == true)
 };`,
       },
       {
-        id: "ForbidQuietHoursAlert",
+        constructId: "ForbidQuietHoursAlert",
+        logicalId: "forbid-quiet-hours-alert",
         desc: "Policy 5: Respect family quiet hours before 07:00 IST unless projected delay exceeds 120 min",
         statement: `forbid (
   principal == ClearTail::Agent::"cleartail-copilot",
   action == ClearTail::Action::"notify_pickup_contact",
-  resource
+  resource is ClearTail::FlightOption
 ) when {
+  context has local_hour_ist &&
+  context has projected_delay_min &&
   context.local_hour_ist < 7 &&
   context.projected_delay_min <= 120
 };`,
       },
       {
-        id: "ForbidStaleMetarAdvice",
+        constructId: "ForbidStaleMetarAdvice",
+        logicalId: "forbid-stale-metar-advice",
         desc: "Policy 6: Refuse automated switch advice if upstream METAR age exceeds 90 minutes",
         statement: `forbid (
   principal == ClearTail::Agent::"cleartail-copilot",
   action == ClearTail::Action::"recommend_switch",
-  resource
+  resource is ClearTail::FlightOption
 ) when {
+  context has metar_age_min &&
   context.metar_age_min > 90
 };`,
       },
     ];
 
+    const policyMapPairs: string[] = [];
     for (const pol of cedarStatements) {
-      new verifiedpermissions.CfnPolicy(this, `Cedar${pol.id}`, {
+      // V2 logical ID forces clean CloudFormation replacement when policy scope changes
+      // (AVP rejects in-place edits that change `resource` -> `resource is ClearTail::FlightOption`).
+      const cfnPolicy = new verifiedpermissions.CfnPolicy(this, `CedarV2${pol.constructId}`, {
         policyStoreId: this.policyStore.attrPolicyStoreId,
         definition: {
           static: {
@@ -185,7 +260,11 @@ export class ClearTailStack extends cdk.Stack {
           },
         },
       });
+      policyMapPairs.push(
+        cdk.Fn.join("", ['"', cfnPolicy.attrPolicyId, '":"', pol.logicalId, '"'])
+      );
     }
+    const cedarPolicyIdMapJson = cdk.Fn.join("", ["{", cdk.Fn.join(",", policyMapPairs), "}"]);
 
     // 5. Shared ARM64 Python 3.12 Lambda Layer (cleartail_engine + contracts/fixtures + httpx)
     const sharedLayerDir = path.join(repoRoot, "infra", ".build", "shared-layer");
@@ -202,8 +281,11 @@ export class ClearTailStack extends cdk.Stack {
       AUDIO_BUCKET: this.audioBucket.bucketName,
       ALERTS_TOPIC_ARN: this.alertsTopic.topicArn,
       POLICY_STORE_ID: this.policyStore.attrPolicyStoreId,
+      CEDAR_POLICY_ID_MAP: cedarPolicyIdMapJson,
       BEDROCK_MANTLE_ENDPOINT: `https://bedrock-mantle.${this.region}.api.aws/v1/chat/completions`,
-      BEDROCK_MANTLE_MODEL: "openai.gpt-oss-120b",
+      // google.gemma-3-27b-it is non-reasoning (never burns max_tokens=350 on reasoning traces)
+      // and passed strict fact-verification in both English & Hindi on ap-southeast-2.
+      BEDROCK_MANTLE_MODEL: "google.gemma-3-27b-it",
     };
 
     const mkLambda = (constructId: string, folder: string, timeoutSec = 30) => {
@@ -369,6 +451,7 @@ export class ClearTailStack extends cdk.Stack {
     });
     workflowApiFn.addToRolePolicy(avpPolicy);
     cascadeApiFn.addToRolePolicy(avpPolicy);
+    pollyVoiceFn.addToRolePolicy(avpPolicy);
 
     // Bedrock Mantle & Polly permissions for Person 3's Lambdas
     cascadeApiFn.addToRolePolicy(

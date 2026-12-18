@@ -54,10 +54,10 @@ AWS_PROFILE=personal uv run --with boto3 --with "botocore[crt]" --with httpx pyt
 * **Live Web App (AWS Amplify Gen 3 Preview):** `https://preview-7ok6--cleartail-iqbzlt.amplify.app`
 * **API Gateway HTTP API:** `https://je81la0ru6.execute-api.ap-southeast-2.amazonaws.com`
 * **Step Functions State Machine:** `ClearTail-GateHold` (live two-gate `waitForTaskToken` workflow)
-* **Amazon Verified Permissions (Managed Cedar):** Policy Store `P9LmZQoQwiyufbawGnSHtk` (1 permit + 6 fail-closed `forbid` policies)
+* **Amazon Verified Permissions (Managed Cedar):** Policy Store `P9LmZQoQwiyufbawGnSHtk` (4 narrow permits + 6 fail-closed `forbid` policies, mapped to logical `@id`s via `CEDAR_POLICY_ID_MAP`)
 * **Shared ARM64 Python 3.12 Lambda Layer:** `ClearTailSharedLayer` (`cleartail_engine` + `cleartail_fixtures` + `httpx` pre-bundled via `scripts/build_layer.py`)
 * **CloudWatch Operations Dashboard:** `ClearTail-Operations`
-* **Bedrock Mantle (SigV4 LLM Endpoint):** `https://bedrock-mantle.ap-southeast-2.api.aws/v1/chat/completions` (`openai.gpt-oss-120b` verified HTTP 200)
+* **Bedrock Mantle (SigV4 LLM Endpoint):** `https://bedrock-mantle.ap-southeast-2.api.aws/v1/chat/completions` (`google.gemma-3-27b-it` verified HTTP 200 in both English & Hindi with strict numeric fact-verification)
 * **Detailed Architecture & Gotchas Walkthrough:** [`docs/aws-architecture-walkthrough.md`](./docs/aws-architecture-walkthrough.md)
 
 ### 4. Frontend Shell (Person 4)

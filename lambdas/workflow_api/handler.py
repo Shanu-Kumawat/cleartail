@@ -37,6 +37,19 @@ STATE_MACHINE_ARN = os.environ.get("STATE_MACHINE_ARN", "")
 ALERTS_TOPIC_ARN = os.environ.get("ALERTS_TOPIC_ARN", "")
 POLICY_STORE_ID = os.environ.get("POLICY_STORE_ID", "")
 
+
+def _parse_policy_id_map(raw: str | None) -> dict[str, str]:
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+        return {str(k): str(v) for k, v in parsed.items()} if isinstance(parsed, dict) else {}
+    except (TypeError, ValueError):
+        return {}
+
+
+CEDAR_POLICY_ID_MAP = _parse_policy_id_map(os.environ.get("CEDAR_POLICY_ID_MAP"))
+
 _ddb = None
 _sfn = None
 _sns = None
@@ -188,7 +201,8 @@ def _evaluate_cedar_action(
         )
         decision = resp.get("decision", "DENY")
         determining = resp.get("determiningPolicies", [])
-        policy_id = determining[0]["policyId"] if determining else "default-deny"
+        raw_policy_id = determining[0]["policyId"] if determining else "default-deny"
+        policy_id = CEDAR_POLICY_ID_MAP.get(raw_policy_id, raw_policy_id)
         return {
             "decision": decision,
             "policy_id": policy_id,
