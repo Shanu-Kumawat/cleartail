@@ -10,7 +10,7 @@ set -euo pipefail
 ENV_NAME="${1:-preview}"
 AWS_PROFILE="${AWS_PROFILE:-personal}"
 AWS_REGION="${AWS_REGION:-ap-southeast-2}"
-VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://lohifh2szi.execute-api.ap-southeast-2.amazonaws.com}"
+VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://je81la0ru6.execute-api.ap-southeast-2.amazonaws.com}"
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH="$HOME/.local/bin:$PATH"

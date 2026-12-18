@@ -8,13 +8,13 @@ A step-by-step breakdown of everything deployed in `ClearTailStack` (`ap-southea
 
 | Resource | Live Name / ID | Purpose |
 | --- | --- | --- |
-| **AWS Amplify Gen 3 Hosting** | `https://preview-keuy--cleartail.amplify.app` | Live zero-login HTTPS frontend (`scripts/deploy_web.sh` deploys in ~4 seconds, bypassing new-project CloudFront verification hold) |
-| **API Gateway (HTTP API)** | `https://lohifh2szi.execute-api.ap-southeast-2.amazonaws.com` | Public zero-login HTTPS API fronting all Lambdas (cheaper & faster than REST API v1) |
+| **AWS Amplify Gen 3 Hosting** | `https://preview-7ok6--cleartail-iqbzlt.amplify.app` | Live zero-login HTTPS frontend (`scripts/deploy_web.sh` deploys in ~4 seconds, bypassing new-project CloudFront verification hold) |
+| **API Gateway (HTTP API)** | `https://je81la0ru6.execute-api.ap-southeast-2.amazonaws.com` | Public zero-login HTTPS API fronting all Lambdas (cheaper & faster than REST API v1) |
 | **Step Functions (Standard)** | `ClearTail-GateHold` | Durable two-gate `waitForTaskToken` workflow with timeout catch and X-Ray tracing |
-| **Amazon Verified Permissions** | `6beD46UmbsFmANxW5Tmi4o` | Managed AWS Cedar Policy Store running 1 permit + 6 fail-closed `forbid` policies |
-| **DynamoDB Single Table** | `ClearTailStack-ClearTailTableC7553B65-167UHCMWKFONV` | On-demand table (`PK`/`SK` + `GSI1` + automatic `ttl` expiry) for METAR, GateHold, Cedar audit, and Polly cache |
-| **Private S3 Audio Bucket** | `cleartailstack-cleartailaudiobucket803345fc-wthrzbf2b5iq` | Stores cached Amazon Polly (`Kajal`) MP3 alerts (`BLOCK_ALL` public access, 30-day lifecycle expiry) |
-| **Private S3 Web Bucket** | `cleartailstack-cleartailwebbucket9c66df90-ddqv1cv7jglt` | Ready for static SPA hosting behind CloudFront OAC (`-c useCloudFront=true`) or Amplify |
+| **Amazon Verified Permissions** | `P9LmZQoQwiyufbawGnSHtk` | Managed AWS Cedar Policy Store running 1 permit + 6 fail-closed `forbid` policies |
+| **DynamoDB Single Table** | `ClearTailStack-ClearTailTableC7553B65-ITUYC7HWA1W2` | On-demand table (`PK`/`SK` + `GSI1` + automatic `ttl` expiry) for METAR, GateHold, Cedar audit, and Polly cache |
+| **Private S3 Audio Bucket** | `cleartailstack-cleartailaudiobucket803345fc-xtegyrz4pgdx` | Stores cached Amazon Polly (`Kajal`) MP3 alerts (`BLOCK_ALL` public access, 30-day lifecycle expiry) |
+| **Private S3 Web Bucket** | `cleartailstack-cleartailwebbucket9c66df90-fmeo8dwa2amk` | Ready for static SPA hosting behind CloudFront OAC (`-c useCloudFront=true`) or Amplify |
 | **CloudWatch Dashboard** | `ClearTail-Operations` | Live Lambda p50/p95 latency, Cedar `ALLOW`/`DENY` EMF counters, Step Functions & METAR ingest health |
 | **Silent-Schedule Alarm** | `MetarIngestSilentAlarm` | Fires via SNS if EventBridge `metar-ingest` stops executing for 45 minutes (`TreatMissingData=BREACHING`) |
 
@@ -60,12 +60,12 @@ Traditional backends use polling loops or cron jobs to wait for external events.
 ## 4. Teammate Integration Values (Ready to Use)
 
 - **Live API Base URL (for Person 4 `web/.env.local`):**
-  `VITE_API_BASE_URL=https://lohifh2szi.execute-api.ap-southeast-2.amazonaws.com`
+  `VITE_API_BASE_URL=https://je81la0ru6.execute-api.ap-southeast-2.amazonaws.com`
 - **Live Bedrock Mantle Endpoint (for Person 3 `cascade_api`):**
   - Endpoint: `https://bedrock-mantle.ap-southeast-2.api.aws/v1/chat/completions` (SigV4 service: `bedrock-mantle`)
   - Verified model: `openai.gpt-oss-120b` (plus `mistral.ministral-3-8b-instruct`, `qwen.qwen3-32b`)
   - Already injected via Lambda env vars `BEDROCK_MANTLE_ENDPOINT` and `BEDROCK_MANTLE_MODEL`
 - **Live Verified Permissions Policy Store (for Person 3 `cascade_api`):**
-  - Env var `POLICY_STORE_ID=6beD46UmbsFmANxW5Tmi4o` (IAM `verifiedpermissions:IsAuthorized` already granted!)
+  - Env var `POLICY_STORE_ID=P9LmZQoQwiyufbawGnSHtk` (IAM `verifiedpermissions:IsAuthorized` already granted!)
 - **Live Polly Voice (for Person 3 `polly_voice`):**
   - `VoiceId="Kajal"`, `Engine="neural"`, supports both `en-IN` and `hi-IN` (verified live in `ap-southeast-2`).

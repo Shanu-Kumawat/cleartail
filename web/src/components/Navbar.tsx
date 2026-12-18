@@ -40,7 +40,7 @@ export function Navbar({
     <header className="nav-shell nav-fixed">
       <div className="nav-container">
         <a
-          href="/radar"
+          href="#/radar"
           className="nav-brand"
           onClick={(e) => {
             e.preventDefault();
@@ -54,7 +54,7 @@ export function Navbar({
           {NAV_ITEMS.map((item) => (
             <a
               key={item.route}
-              href={item.route}
+              href={`#${item.route}`}
               className={`nav-item ${route === item.route ? "active" : ""}`}
               onClick={(e) => {
                 e.preventDefault();
@@ -119,7 +119,7 @@ export function Navbar({
             {NAV_ITEMS.map((item) => (
               <a
                 key={item.route}
-                href={item.route}
+                href={`#${item.route}`}
                 className={`mobile-link ${route === item.route ? "active" : ""}`}
                 onClick={(e) => {
                   e.preventDefault();
