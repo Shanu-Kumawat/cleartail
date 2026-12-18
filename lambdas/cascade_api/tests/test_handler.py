@@ -119,7 +119,7 @@ def test_airports_replay_mode_does_not_touch_dynamodb() -> None:
     assert body["mode"] == "delhi_meltdown"
     assert body["weather_source"] == "REPLAY_ARCHIVE"
     by_icao = {a["icao"]: a for a in body["airports"]}
-    assert by_icao["VIDP"]["rvr_m"] == 125
+    assert by_icao["VIDP"]["rvr_m"] == 150
 
 
 def test_airports_live_mode_reads_dynamodb_snapshot() -> None:
@@ -186,7 +186,7 @@ def test_cascade_get_returns_cedar_evaluated_alternatives_and_audit_rows() -> No
     assert response["statusCode"] == 200
     body = _body(response)
     assert body["flight"] == "6E-214"
-    assert body["projected_delay_min"] == 135
+    assert body["projected_delay_min"] == 136
     alts = {alt["flight"]: alt for alt in body["alternatives"]}
     assert alts["6E-519"]["cedar_decision"] == "DENY"
     assert alts["6E-519"]["cedar_policy_id"] == "forbid-fog-tainted-rebook"
@@ -279,7 +279,7 @@ def test_copilot_post_returns_template_fallback_without_mantle() -> None:
     assert body["lang"] == "en"
     assert body["flight"] == "6E-214"
     assert body["cedar_badge"] == "INFO"
-    assert "135" in body["answer"]
+    assert "136" in body["answer"]
     assert body["cedar"]["action"] == "view_flight_facts"
     assert body["cedar"]["decision"] == "ALLOW"
     # view_flight_facts + two recommend_switch calls are all audited.

@@ -152,8 +152,8 @@ def test_fact_sheet_contains_engine_facts_cedar_results_and_policy_thresholds() 
     facts = build_fact_sheet(_cascade_en(services))
 
     assert facts["flight"] == "6E-214"
-    assert facts["projected_delay_min"] == 135
-    assert facts["hops"][0]["rvr_m"] == 125
+    assert facts["projected_delay_min"] == 136
+    assert facts["hops"][0]["rvr_m"] == 150
     assert facts["hops"][0]["metar_age_min"] == 12
     alts = {alt["flight"]: alt for alt in facts["alternatives"]}
     assert alts["6E-519"]["cedar_decision"] == "DENY"
@@ -173,14 +173,14 @@ def test_template_answer_en_meltdown_explains_delay_and_cedar() -> None:
     answer = build_template_answer("Explain the fog cascade", "en", cascade)
 
     assert "6E-214" in answer.text
-    assert "135" in answer.text
-    assert "125m" in answer.text
+    assert "136" in answer.text
+    assert "150m" in answer.text
     assert "HOLD_AT_HOME" in answer.text
-    assert "10:45 IST" in answer.text
+    assert "11:30 IST" in answer.text
     assert "TEMPLATE_FALLBACK" not in answer.text
     assert answer.cedar_badge == "INFO"
-    assert "125m" in answer.verified_numbers
-    assert "+135 min" in answer.verified_numbers
+    assert "150m" in answer.verified_numbers
+    assert "+136 min" in answer.verified_numbers
 
 
 def test_template_answer_en_switch_question_mentions_deny_and_allow() -> None:
@@ -204,10 +204,10 @@ def test_template_answer_hi_meltdown_and_switch() -> None:
 
     info = build_template_answer("कोहरे की स्थिति", "hi", cascade)
     assert "6E-214" in info.text
-    assert "135" in info.text
-    assert "125m" in info.text
+    assert "136" in info.text
+    assert "150m" in info.text
     assert info.cedar_badge == "INFO"
-    assert "+135 min" in info.verified_numbers
+    assert "+136 min" in info.verified_numbers
 
     switch = build_template_answer("क्या मैं दूसरी उड़ान में बदलूँ?", "hi", cascade)
     assert "DENY" in switch.text
@@ -245,23 +245,23 @@ def _facts(services: Any) -> dict[str, Any]:
 def test_verify_ai_answer_accepts_facts_derived_numbers() -> None:
     facts = _facts(_services())
     ok, reason, found = verify_ai_answer(
-        "Aircraft is held at Delhi with RVR 125m and fare delta ₹2800; "
-        "projected delay is 135 min.",
+        "Aircraft is held at Delhi with RVR 150m and fare delta ₹2800; "
+        "projected delay is 136 min.",
         facts,
     )
     assert ok is True
     assert reason == "VERIFIED"
-    assert "135" in found
-    assert "125" in found
+    assert "136" in found
+    assert "150" in found
     assert "2800" in found
 
 
 def test_verify_ai_answer_accepts_devanagari_digits_matching_facts() -> None:
     facts = _facts(_services())
-    ok, reason, found = verify_ai_answer("देरी १३५ मिनट है और RVR १२५m।", facts)
+    ok, reason, found = verify_ai_answer("देरी १३६ मिनट है और RVR १५०m।", facts)
     assert ok is True
     assert reason == "VERIFIED"
-    assert found == ["135", "125"]
+    assert found == ["136", "150"]
 
 
 @pytest.mark.parametrize(
@@ -537,7 +537,7 @@ def test_default_signed_post_requires_credentials(
 def test_answer_copilot_accepts_verified_ai_answer_and_passes_facts_to_model() -> None:
     table = FakeTable()
     mantle = CapturingMantle(
-        "Delhi vide RVR 125m ke kaaran 6E-214 ka projected delay 135 min hai; "
+        "Delhi vide RVR 150m ke kaaran 6E-214 ka projected delay 136 min hai; "
         "Cedar blocked 6E-519 and allowed QP-1402 for consideration."
     )
     services = _services(table=table, mantle=mantle)
@@ -554,7 +554,7 @@ def test_answer_copilot_accepts_verified_ai_answer_and_passes_facts_to_model() -
     assert result["fallback_reason"] is None
     assert result["verification"]["accepted"] is True
     assert result["verification"]["reason"] == "VERIFIED"
-    assert "135" in result["answer"]
+    assert "136" in result["answer"]
     assert result["cedar_badge"] == "ALLOW"
     assert result["cedar"]["decision"] == "ALLOW"
     assert result["cedar"]["action"] == "view_flight_facts"
@@ -565,7 +565,7 @@ def test_answer_copilot_accepts_verified_ai_answer_and_passes_facts_to_model() -
     assert "Every number" in system_message["content"]
     facts_line = user_message["content"].split("\n")[1]
     facts_json = json.loads(facts_line)
-    assert facts_json["projected_delay_min"] == 135
+    assert facts_json["projected_delay_min"] == 136
     assert facts_json["policy_rules"]["lvp_rvr_threshold_m"] == 550
     assert facts_json["policy_rules"]["max_metar_age_min"] == 90
     assert "FACTS:" in user_message["content"]
@@ -590,8 +590,8 @@ def test_answer_copilot_falls_back_on_invented_number() -> None:
     assert result["verification"]["accepted"] is False
     assert result["verification"]["reason"] == "UNVERIFIED_NUMBER"
     assert "999" not in result["answer"]
-    assert "135" in result["answer"]
-    assert result["verified_numbers"] == ["125m", "+135 min", "15 arr/hr"]
+    assert "136" in result["answer"]
+    assert result["verified_numbers"] == ["150m", "+136 min", "6 arr/hr"]
 
 
 def test_answer_copilot_falls_back_on_disallowed_claim() -> None:
@@ -626,7 +626,7 @@ def test_answer_copilot_falls_back_when_mantle_returns_none() -> None:
 
     assert result["provenance"] == "TEMPLATE_FALLBACK"
     assert result["fallback_reason"] == "AI_UNAVAILABLE"
-    assert result["verified_numbers"] == ["125m", "+135 min", "15 arr/hr"]
+    assert result["verified_numbers"] == ["150m", "+136 min", "6 arr/hr"]
 
 
 def test_answer_copilot_with_mantle_raising_falls_back_to_template() -> None:
@@ -646,7 +646,7 @@ def test_answer_copilot_with_mantle_raising_falls_back_to_template() -> None:
     assert result["provenance"] == "TEMPLATE_FALLBACK"
     assert result["fallback_reason"] == "AI_UNAVAILABLE"
     assert "internal detail" not in result["answer"]
-    assert "135" in result["answer"]
+    assert "136" in result["answer"]
 
 
 def test_answer_copilot_invalid_payload_raises_value_error() -> None:

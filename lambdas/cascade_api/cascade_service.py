@@ -2,19 +2,23 @@
 
 Owner: Person 3 (Strands Agent, Cedar & Polly Voice)
 
-Uses Person 1's pure-Python `cleartail_engine.propagate_tail_cascade` for the
-3-hop delay math and evaluates every candidate alternative through the
-fail-closed `PolicyGate` (`recommend_switch`), so the Cedar ALLOW/DENY shown in
-`/v1/cascade` is a real Verified Permissions decision with an audit row.
+Uses Person 1's pure-Python `cleartail_engine.simulate_tail_cascade` for
+time-aware 3-hop delay math and evaluates every candidate alternative through
+the fail-closed `PolicyGate` (`recommend_switch`), so the Cedar ALLOW/DENY
+shown in `/v1/cascade` is a real Verified Permissions decision with an audit
+row. Sparse live data degrades to the labelled scalar compatibility adapter.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime, time, timedelta, timezone
+from zoneinfo import ZoneInfo
 from typing import Any
 
-from cleartail_engine.cascade import propagate_tail_cascade
+from cleartail_engine.cascade import propagate_tail_cascade, simulate_tail_cascade
 from cleartail_engine.models import AirportSnapshot
+from cleartail_engine.ops_profiles import airport_ops_profile
+from cleartail_engine.replay import airport_timeline_from_fixture, ops_profiles_from_fixture, rotation_specs_from_fixture
 
 from catalog import (
     AIRPORT_BY_ICAO,
@@ -25,6 +29,8 @@ from catalog import (
     AlternativeSpec,
     FlightSpec,
     list_airports,
+    live_weather_timeline,
+    load_fixture,
     normalize_flight,
     normalize_mode,
 )
@@ -32,6 +38,8 @@ from gate import AuthorizationOutcome, PolicyGate
 
 STALE_METAR_LIMIT_MIN = 90
 HOLD_AT_HOME_THRESHOLD_MIN = 90
+LIVE_HISTORY_MINIMUM_HOURS = 3
+IST = ZoneInfo("Asia/Kolkata")
 
 
 class UnknownFlightError(ValueError):
@@ -84,6 +92,101 @@ def _cedar_reason(
     if code in ("DEFAULT_DENY", "INVALID_INPUT"):
         return f"No safe Cedar permit matched {alt.flight} ({code}); denied fail-closed."
     return f"Cedar {decision.decision} ({code}) for {alt.flight}."
+
+
+def _replay_simulation_result(mode: str, spec: FlightSpec):
+    """Run Person 1's time-aware model against the archived fixture for a replay mode."""
+    if mode not in ("delhi_meltdown", "clear_morning"):
+        return None
+    fixture = load_fixture(f"{mode}_replay.json")
+    service_date_text = fixture.get("service_date_ist")
+    airports = fixture.get("airports")
+    if type(service_date_text) is not str or not isinstance(airports, dict):
+        return None
+    try:
+        service_date = date.fromisoformat(service_date_text)
+        timelines = {
+            icao: airport_timeline_from_fixture(entry, source=fixture.get("source", "REPLAY_ARCHIVE"))
+            for icao, entry in airports.items()
+            if isinstance(entry, dict)
+        }
+        rotation = rotation_specs_from_fixture(fixture).get(spec.flight)
+        if rotation is None or not rotation.hops:
+            return None
+        required = {hop.airport for hop in rotation.hops}
+        if not required.issubset(timelines) or any(not timelines[icao] for icao in required):
+            return None
+        return simulate_tail_cascade(
+            flight=rotation.flight,
+            tail_reg=rotation.tail_reg,
+            hops=list(rotation.hops),
+            timelines=timelines,
+            service_date=service_date,
+            ops_profiles=ops_profiles_from_fixture(fixture),
+        )
+    except (KeyError, TypeError, ValueError):
+        # Replay data must fail closed to the labelled compatibility path rather
+        # than crash the public zero-login demo.
+        return None
+
+
+def _first_rotation_departure_utc(spec: FlightSpec, service_date: date) -> datetime:
+    first = spec.hops[0]
+    hour_text, minute_text = first.scheduled_ist.split(":", 1)
+    local = datetime.combine(
+        service_date,
+        time(int(hour_text), int(minute_text)),
+        tzinfo=IST,
+    )
+    return local.astimezone(timezone.utc)
+
+
+def _live_simulation_result(
+    mode: str,
+    spec: FlightSpec,
+    *,
+    table: Any | None,
+    now: datetime | None,
+):
+    """Run the queue model from live DynamoDB METAR history when coverage suffices.
+
+    A single latest METAR cannot reconstruct a runway backlog. If the ingest
+    history does not reach at least a few hours before the first rotation
+    departure, fail back to the explicitly labelled compatibility model rather
+    than fabricating a precise queue.
+    """
+    if mode != "live" or table is None or not spec.hops:
+        return None
+    current = now or datetime.now(timezone.utc)
+    service_date = current.astimezone(IST).date()
+    first_departure = _first_rotation_departure_utc(spec, service_date)
+    coverage_required_before = first_departure - timedelta(hours=LIVE_HISTORY_MINIMUM_HOURS)
+
+    required = []
+    for hop in spec.hops:
+        if hop.airport not in required:
+            required.append(hop.airport)
+    timelines = {}
+    for icao in required:
+        points = live_weather_timeline(icao, table)
+        observed = [point for point in points if not point.forecast]
+        if not observed:
+            return None
+        if min(point.time_utc for point in observed) > coverage_required_before:
+            return None
+        timelines[icao] = points
+
+    try:
+        return simulate_tail_cascade(
+            flight=spec.flight,
+            tail_reg=spec.tail_reg,
+            hops=[(hop.airport, hop.scheduled_ist, hop.slack_min) for hop in spec.hops],
+            timelines=timelines,
+            service_date=service_date,
+            ops_profiles={icao: airport_ops_profile(icao) for icao in required},
+        )
+    except (KeyError, TypeError, ValueError):
+        return None
 
 
 def _snapshot_from_airport(airport: dict[str, Any]) -> AirportSnapshot:
@@ -179,12 +282,16 @@ def build_cascade(
         if icao not in snapshots:
             raise ValueError(f"Missing airport snapshot for {icao}")
 
-    result = propagate_tail_cascade(
-        flight=spec.flight,
-        tail_reg=spec.tail_reg,
-        hop_airports=hop_specs,
-        snapshots=snapshots,
-    )
+    result = _replay_simulation_result(normalized_mode, spec)
+    if result is None:
+        result = _live_simulation_result(normalized_mode, spec, table=table, now=now)
+    if result is None:
+        result = propagate_tail_cascade(
+            flight=spec.flight,
+            tail_reg=spec.tail_reg,
+            hop_airports=hop_specs,
+            snapshots=snapshots,
+        )
 
     hops: list[dict[str, Any]] = []
     hop_sources: list[str] = []
@@ -201,21 +308,33 @@ def build_cascade(
                 "scheduled_ist": hop.scheduled_ist,
                 "rvr_m": hop.rvr_m,
                 "lvp_active": hop.lvp_active,
-                "runway_rate_per_hr": 15 if hop.lvp_active else 40,
+                "runway_rate_per_hr": (
+                    round(hop.effective_capacity_per_hr)
+                    if hop.effective_capacity_per_hr is not None
+                    else (15 if hop.lvp_active else 40)
+                ),
                 "queue_backlog_min": hop.queue_backlog_min,
                 "turnaround_slack_absorbed_min": hop.turnaround_slack_absorbed_min,
                 "propagated_delay_min": hop.propagated_delay_min,
                 "metar_age_min": airport["metar_age_min"],
+                "runway_wait_min": hop.runway_wait_min,
+                "backlog_aircraft": hop.backlog_aircraft,
+                "effective_capacity_per_hr": hop.effective_capacity_per_hr,
+                "demand_per_hr": hop.demand_per_hr,
+                "operational_visibility_m": hop.operational_visibility_m,
+                "visibility_source": hop.visibility_source,
+                "assessment_source": hop.assessment_source,
             }
         )
 
     delay = result.projected_delay_min
     has_delay = delay >= HOLD_AT_HOME_THRESHOLD_MIN
-    fog_lift = None
-    for hop in hops:
-        if hop["lvp_active"]:
-            fog_lift = airport_by_icao[hop["airport"]]["fog_lift_ist"]
-            break
+    fog_lift = result.fog_lift_ist
+    if fog_lift is None:
+        for hop in hops:
+            if hop["lvp_active"]:
+                fog_lift = airport_by_icao[hop["airport"]]["fog_lift_ist"]
+                break
 
     alternatives = [
         _evaluate_alternative(
@@ -228,18 +347,22 @@ def build_cascade(
         for alt in ALTERNATIVES
     ]
 
-    weather_provenance = (
-        "LIVE_NOAA"
-        if hop_sources and all(source == "LIVE_NOAA" for source in hop_sources)
-        else "REPLAY_ARCHIVE"
-    )
-    range_low = max(0, delay - 15)
-    range_high = delay + 15
+    if hop_sources and all(source == "LIVE_NOAA" for source in hop_sources):
+        weather_provenance = "LIVE_NOAA"
+    elif any(source == "LIVE_NOAA" for source in hop_sources):
+        weather_provenance = "MIXED_LIVE_AND_REPLAY"
+    else:
+        weather_provenance = "REPLAY_ARCHIVE"
+    if result.projected_delay_range_min is not None:
+        range_low, range_high = result.projected_delay_range_min
+    else:
+        range_low = max(0, delay - 15)
+        range_high = delay + 15
 
     return {
         "flight": spec.flight,
         "route": spec.route,
-        "tail_reg": spec.tail_reg,
+        "tail_reg": result.tail_reg,
         "mode": normalized_mode,
         "provenance": {
             "weather": weather_provenance,
@@ -250,6 +373,7 @@ def build_cascade(
         "projected_delay_min": delay,
         "projected_delay_range_min": [range_low, range_high],
         "recommendation": result.recommendation,
+        "assessment_source": result.assessment_source,
         "fog_lift_eta_ist": fog_lift,
         "hops": hops,
         "alternatives": alternatives,

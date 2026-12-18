@@ -62,7 +62,7 @@ paths:
           description: Live GateHold state
   /v1/gatehold/{holdId}/recovery:
     post:
-      summary: Release Gate 1 (WaitForWheelUp) waitForTaskToken with telemetry or demo replay payload
+      summary: Release Gate 1 (WaitForWheelUp) waitForTaskToken with labelled recovery evidence or demo replay payload
       parameters:
         - name: holdId
           in: path
