@@ -14,6 +14,7 @@ is `handler.py`.
 | `cascade_service.py` | Runs `cleartail_engine.propagate_tail_cascade` and evaluates every alternative through `PolicyGate.recommend_switch`. |
 | `copilot.py` | Cedar-gated fact explanation, minimal SigV4 Bedrock Mantle client, strict numeric-claim fact verifier, and deterministic EN/HI template fallback. |
 | `handler.py` | API Gateway HTTP API v2 router for the five routes below. |
+| `scripts/live_smoke.py` | Stdlib-only live smoke test for the deployed API (no AWS credentials needed). |
 
 ## Routes
 
@@ -70,7 +71,11 @@ No endpoint emits `status: "stub_ok"`.
 
 The Copilot uses a minimal SigV4-signed OpenAI-compatible client for Bedrock
 Mantle (`service = "bedrock-mantle"`, `httpx` from the shared layer). It does
-not require the `strands-agents` package in the Lambda bundle.
+not require the `strands-agents` package in the Lambda bundle. Request failures
+are logged by exception type or HTTP status code only (never response bodies)
+and produce a labelled `TEMPLATE_FALLBACK`; any 2xx JSON response with
+`choices[0].message.content` (string or text parts) or legacy
+`choices[0].text` is accepted, and empty/non-JSON/error payloads fall back.
 
 ## Fail-closed outcomes
 
@@ -113,6 +118,38 @@ No `hold_id` uses the `NO_HOLD` bucket.
 - Empty, oversized, malformed, throttled, or exception-raising model calls fall
   back to the deterministic EN/HI template.
 
+## Live smoke test (after Person 2 deploys)
+
+`scripts/live_smoke.py` uses only the Python standard library and calls the
+public API Gateway URL — no AWS credentials required. Run it once Person 2's
+stack update is live:
+
+```powershell
+python lambdas/cascade_api/scripts/live_smoke.py
+```
+
+It prints PASS/WARN/FAIL per check and exits non-zero on any FAIL:
+
+- `/v1/health`: `status == "ok"`, never `stub_ok`; policy store and audit table
+  configured; warns if Mantle is unconfigured.
+- `/v1/airports?mode=delhi_meltdown`: 11 airports, all labelled `REPLAY_ARCHIVE`.
+- `/v1/cascade?flight=6E-214&mode=delhi_meltdown`: `6E-519` DENY with
+  `forbid-fog-tainted-rebook`, `QP-1402` ALLOW with `permit-clean-rebook`, both
+  **with `cedar_audit_written: true`** (an unmapped raw AVP policy ID is
+  reported with a `CEDAR_POLICY_ID_MAP` hint).
+- `/v1/audit`: both fresh audit rows present (retries for GSI eventual
+  consistency) and `metrics.source == "ESTIMATED_UNIT_MODEL"`.
+- `/v1/copilot`: `BEDROCK_MANTLE` only when `verification.accepted == true`;
+  a labelled `TEMPLATE_FALLBACK` is a WARN, while `CEDAR_VIEW_DENIED` is a FAIL.
+- `/v1/voice`: first call returns a Kajal `en-IN` HTTPS `.mp3` URL with
+  `fallback_browser_tts: false`; the identical second call must return
+  `cache_hit: true`.
+
+Flags: `--base-url`, `--timeout`, `--region`, `--skip-copilot`, `--skip-voice`,
+`--audit-retries`, `--audit-retry-delay`, and `--family-alert` (off by default;
+publishes a **real** SNS message and checks the Cedar-gated `family_alert`
+result). There are tests for the evaluator logic in `tests/test_live_smoke.py`.
+
 ## Tests
 
 ```powershell
@@ -121,5 +158,5 @@ python -m pytest policies/tests lambdas/cascade_api/tests lambdas/polly_voice/te
 
 Tests use injected fake AVP clients, fake DynamoDB tables, fake Mantle
 responses, and fake S3/Polly/SNS clients. No AWS credentials or network calls
-are needed. Local suite count at handoff: **401 passed** (69 Cedar + 264
-cascade API + 68 voice).
+are needed. Local suite count: **416 passed** (69 Cedar + 279 cascade API + 68
+voice).
