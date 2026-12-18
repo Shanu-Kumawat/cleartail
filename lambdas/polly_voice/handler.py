@@ -19,10 +19,9 @@ Flow:
    SNS is NOT published. The ALLOW/DENY outcome is always audited under
    `AUDIT#<hold_id>` / `TS#<ISO_UTC>` (same schema as cascade_api).
 
-NOTE for Person 2: `PollyVoiceFn` currently lacks
-`verifiedpermissions:IsAuthorized` in `infra/lib/cleartail-stack.ts`. Until
-that grant is added, this handler fails closed (DENY `POLICY_ENGINE_ERROR`)
-and does not publish family SNS alerts. Audio synthesis/caching still works.
+Deployment: `PollyVoiceFn` has `verifiedpermissions:IsAuthorized` on the live
+policy store and receives `CEDAR_POLICY_ID_MAP` in its environment. Cedar
+DENY/errors and failed audit writes still fail closed with no SNS publish.
 """
 
 from __future__ import annotations

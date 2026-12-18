@@ -469,7 +469,7 @@ def _extract_mantle_content(data: Any) -> str | None:
 
 
 class MantleClient:
-    """Small fail-safe client for Bedrock Mantle `openai.gpt-oss-120b`."""
+    """Small fail-safe client for the configured Bedrock Mantle model."""
 
     def __init__(
         self,

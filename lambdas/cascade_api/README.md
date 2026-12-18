@@ -64,10 +64,10 @@ No endpoint emits `status: "stub_ok"`.
 | `POLICY_STORE_ID` | yes for ALLOW | Missing/blank makes every decision `DENY` (`POLICY_STORE_NOT_CONFIGURED`). |
 | `AWS_REGION` | no | Defaults to `ap-southeast-2`. |
 | `TABLE_NAME` | for audit | DynamoDB audit table. Without it, audit writes fail closed (`AUDIT_WRITE_FAILED` for ALLOW) and `/v1/audit` reports `unavailable`. |
-| `CEDAR_POLICY_ID_MAP` | recommended | JSON object mapping Verified Permissions generated policy IDs to logical IDs (e.g. `{"<raw>": "forbid-fog-tainted-rebook"}`). Unknown raw IDs are kept as-is. Not yet injected by CDK. |
+| `CEDAR_POLICY_ID_MAP` | recommended | JSON object mapping Verified Permissions generated policy IDs to logical IDs (e.g. `{"<raw>": "forbid-fog-tainted-rebook"}`). Unknown raw IDs are kept as-is. Injected into Lambda envs by `infra/lib/cleartail-stack.ts`. |
 | `AUDIT_TTL_DAYS` | no | Defaults to 30. |
 | `AUDIO_BUCKET`, `ALERTS_TOPIC_ARN` | voice | Read by `polly_voice/handler.py` (same `commonEnv` in CDK). |
-| `BEDROCK_MANTLE_ENDPOINT`, `BEDROCK_MANTLE_MODEL` | copilot | Live Mantle endpoint/model injected by CDK. If missing, `/v1/copilot` returns `TEMPLATE_FALLBACK` with `AI_NOT_CONFIGURED`; it never claims a model answer. |
+| `BEDROCK_MANTLE_ENDPOINT`, `BEDROCK_MANTLE_MODEL` | copilot | Live Mantle endpoint/model injected by CDK (live model: `google.gemma-3-27b-it`; `openai.gpt-oss-120b` spent all `max_tokens=350` on reasoning and returned `content: null`). If missing, `/v1/copilot` returns `TEMPLATE_FALLBACK` with `AI_NOT_CONFIGURED`; it never claims a model answer. |
 
 The Copilot uses a minimal SigV4-signed OpenAI-compatible client for Bedrock
 Mantle (`service = "bedrock-mantle"`, `httpx` from the shared layer). It does
@@ -118,11 +118,11 @@ No `hold_id` uses the `NO_HOLD` bucket.
 - Empty, oversized, malformed, throttled, or exception-raising model calls fall
   back to the deterministic EN/HI template.
 
-## Live smoke test (after Person 2 deploys)
+## Live smoke test
 
 `scripts/live_smoke.py` uses only the Python standard library and calls the
-public API Gateway URL — no AWS credentials required. Run it once Person 2's
-stack update is live:
+public API Gateway URL — no AWS credentials required. It has been verified
+7/7 against the live `ap-southeast-2` deployment:
 
 ```powershell
 python lambdas/cascade_api/scripts/live_smoke.py

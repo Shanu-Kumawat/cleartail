@@ -13,16 +13,27 @@ documentation.
 - The schema and policy set are aligned to the live `ClearTail::` namespace and
   the request shape used by the deployed Amazon Verified Permissions policy
   store and GateHold workflow.
+- The live policy store (`ap-southeast-2`) now carries all **10 hardened Cedar
+  policies** (4 narrow permits + 6 forbids, no blanket permit).
 - Local Cedar tests pass: **69 passed** (`policies/tests`). Together with the
-  mocked cascade API and voice tests the local suite is **401 passed**.
+  mocked cascade API and voice tests the local suite is **416 passed**.
+- CI installs `cedarpy==4.12.2` and runs `policies/tests`,
+  `lambdas/cascade_api/tests`, and `lambdas/polly_voice/tests`.
 - The fail-closed Verified Permissions adapter, deterministic cascade engine
   wiring, Mantle copilot + fact verifier, DynamoDB audit writer/reader, and
   Polly voice handler live in `lambdas/cascade_api/` and `lambdas/polly_voice/`
   with mocked tests.
-- **Coordination still pending:** the live policy store was last deployed with
-  Person 2's older statement set (1 broad permit + 6 forbids). Person 2 must
-  redeploy the statements below and expose the generated policy IDs so the
-  adapter can map them to stable logical IDs.
+- `CEDAR_POLICY_ID_MAP` is injected into the Lambda environments (`cascade_api`,
+  `polly_voice`, and `workflow_api`), and `PollyVoiceFn` has
+  `verifiedpermissions:IsAuthorized`, so audit rows and API reason codes use
+  the stable logical `@id`s.
+- Live smoke test (`lambdas/cascade_api/scripts/live_smoke.py`) passed 7/7 on
+  `https://je81la0ru6.execute-api.ap-southeast-2.amazonaws.com`: real Cedar
+  DENY/ALLOW with audit rows, verified Mantle copilot answer, and Polly `Kajal`
+  MP3 URL with cache hit.
+- **Remaining dependency (Person 1):** live NOAA ingest (`metar_ingest` writing
+  `PK=AIRPORT#<ICAO>` rows). Until then `/v1/airports?mode=live` and
+  `/v1/cascade?mode=live` fall back with an explicit `REPLAY_ARCHIVE` label.
 
 ## Policy model
 
@@ -141,10 +152,9 @@ python3 -m venv .venv
 .venv/bin/python -m pytest policies/tests lambdas/cascade_api/tests
 ```
 
-CI note: `.github/workflows/ci.yml` currently runs `pytest policies/tests/`
-without installing `cedarpy` or running the Lambda tests (Person 2 owns
-`.github/`). Person 2 needs to install `cedarpy==4.12.2` and run
-`pytest policies/tests lambdas/cascade_api/tests lambdas/polly_voice/tests`.
+CI note: `.github/workflows/ci.yml` installs `cedarpy==4.12.2` and runs
+`pytest policies/tests lambdas/cascade_api/tests lambdas/polly_voice/tests`
+(plus the other team suites).
 
 ## Demonstration: VILK DENY → VABB ALLOW (recommendation only)
 
@@ -171,38 +181,39 @@ service-generated policy IDs in `determiningPolicies`.
 The cascade API adapter accepts `CEDAR_POLICY_ID_MAP`, a JSON object mapping
 generated Verified Permissions policy IDs to logical IDs such as
 `forbid-fog-tainted-rebook`. If a raw ID is absent from the map, it is preserved
-as the reason code so nothing is silently mislabelled. Person 2 should inject
-this env var in the CDK stack using the deployed `CfnPolicy.attrPolicyId`
-values (or another agreed source of truth).
+as the reason code so nothing is silently mislabelled. The CDK stack injects
+this env var into the Lambda environments using the deployed
+`CfnPolicy.attrPolicyId` values; `workflow_api` applies the same mapping when
+writing GateHold audit rows.
 
 Every Cedar outcome, ALLOW or DENY, is written to DynamoDB by
 `PolicyGate`. If writing the audit row fails, an ALLOW is downgraded to DENY
 with reason `AUDIT_WRITE_FAILED`; no side effect proceeds unaudited.
 
-## Handoff / pending Person 2 items
+## Deployment status and remaining coordination
 
-1. **Redeploy hardened policies:** replace `cedarStatements` in
-   `infra/lib/cleartail-stack.ts` with the four permits and six forbids from
-   `policies/cleartail.cedar` (or read them from the policy files at deploy
-   time as a single source of truth). The live store currently has the older
-   set with a broad permit.
-2. **Expose generated policy IDs:** inject `CEDAR_POLICY_ID_MAP` into the
-   `cascade_api` and `polly_voice` environments so audit and UI reason codes
-   are stable logical IDs.
-3. **CI:** install `cedarpy==4.12.2` and run
-   `pytest policies/tests lambdas/cascade_api/tests lambdas/polly_voice/tests`.
+1. **Deployed hardened policies:** the live policy store in `ap-southeast-2`
+   has the four narrow permits and six forbids from `policies/cleartail.cedar`
+   (no blanket permit), replacing the earlier 1-permit + 6-forbid set.
+2. **Policy ID mapping:** `CEDAR_POLICY_ID_MAP` is injected into the
+   `cascade_api`, `polly_voice`, and `workflow_api` Lambda environments.
+3. **CI:** `cedarpy==4.12.2` is installed and the policy, cascade API, and
+   Polly voice test suites run in CI.
 4. **Packaging:** the copilot uses a minimal SigV4 Bedrock Mantle client and
-   needs no `strands-agents` package in the Lambda bundle. Confirm the shared
-   layer still bundles `httpx`; `boto3` is provided by the Python 3.12 Lambda
-   runtime; `cedarpy` is local-test only.
+   needs no `strands-agents` package in the Lambda bundle. The shared layer
+   bundles `httpx`; `boto3` is provided by the Python 3.12 Lambda runtime;
+   `cedarpy` is local-test only.
 5. **Region:** all live resources target `ap-southeast-2` (Sydney), superseding
    the brief/playbook's `ap-south-1`.
-6. **Voice AVP grant:** add `verifiedpermissions:IsAuthorized` on the policy
-   store to `PollyVoiceFn` in `infra/lib/cleartail-stack.ts`. Until then family
-   SNS alerts fail closed (`POLICY_ENGINE_ERROR`); audio synthesis/caching
-   still works.
-7. **Live redeploy + smoke proof:** after redeploying the four permits/six
-   forbids and updated handlers, verify `/v1/cascade?flight=6E-214&mode=delhi_meltdown`
-   shows VILK alternative `6E-519` DENY (`forbid-fog-tainted-rebook`) and VABB
+6. **Voice AVP grant:** `PollyVoiceFn` has `verifiedpermissions:IsAuthorized`
+   on the policy store; a consented family SNS alert has been verified live.
+7. **Live smoke proof:** `/v1/cascade?flight=6E-214&mode=delhi_meltdown` returns
+   VILK alternative `6E-519` DENY (`forbid-fog-tainted-rebook`) and VABB
    alternative `QP-1402` ALLOW (`permit-clean-rebook`), both audited, and
-   `/v1/voice` returns a Kajal MP3 URL.
+   `/v1/voice` returns a `Kajal` MP3 URL with `cache_hit: true` on repeat.
+   `python lambdas/cascade_api/scripts/live_smoke.py` checks these (currently
+   7/7 passing).
+8. **Remaining dependency (Person 1):** live NOAA ingest (`metar_ingest`
+   writing `PK=AIRPORT#<ICAO>` rows). Until it lands, `/v1/airports?mode=live`
+   and `/v1/cascade?mode=live` fall back with an explicit `REPLAY_ARCHIVE`
+   label rather than presenting replay data as live.

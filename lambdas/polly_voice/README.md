@@ -47,15 +47,14 @@ still blocked). Callers can send explicit `family_alert_consent`,
 policy ID -> logical ID), optional `AUDIT_TTL_DAYS` (30),
 `VOICE_CACHE_TTL_DAYS` (30), `VOICE_URL_EXPIRES_SECONDS` (3600).
 
-## Pending Person 2 integration
+## Live deployment status
 
-- `PollyVoiceFn` currently has Polly/S3/SNS/DynamoDB grants but **not**
-  `verifiedpermissions:IsAuthorized`. Until Person 2 grants that (and injects
-  `CEDAR_POLICY_ID_MAP`), family alerts fail closed with
-  `POLICY_ENGINE_ERROR` and no SNS message is published. Audio synthesis and
-  caching still work.
-- When Person 2 is ready, add the grant in `infra/lib/cleartail-stack.ts` and
-  redeploy.
+- `PollyVoiceFn` has `verifiedpermissions:IsAuthorized` on the live policy
+  store, and `CEDAR_POLICY_ID_MAP` is injected into its environment.
+- A consented family alert (`notify_pickup_contact`) was verified live: Cedar
+  ALLOW with `permit-consented-notify`, audit row written, SNS message sent.
+- If Cedar denies, errors, or auditing an ALLOW fails, the handler still fails
+  closed and does not publish SNS.
 
 ## Tests
 
