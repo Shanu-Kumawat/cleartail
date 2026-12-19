@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import observedRotationsFixture from "../../../contracts/fixtures/observed_rotations.json";
 import { formatVisibility } from "../globe/operationalFormat";
 import type { AirportStatus } from "../types/cleartail";
 
@@ -109,6 +110,50 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh }: AirportsPageP
           </tbody>
         </table>
       </div>
+
+      <section className="rotation-evidence" aria-label="Observed tail rotation evidence">
+        <div className="page-header">
+          <div>
+            <h2>observed tail rotations</h2>
+            <p className="muted-sm">
+              real aircraft movement reconstructed from the adsb.lol whole-sky archive · dec 19 2025 ·
+              observed, not scheduled
+            </p>
+          </div>
+          <span className="tag">ADSB_LOL_ARCHIVE_RECONSTRUCTION</span>
+        </div>
+        <div className="table-scroll">
+          <table className="ops-table">
+            <thead>
+              <tr>
+                <th>tail</th>
+                <th>rotation</th>
+                <th>callsigns</th>
+                <th>delay carried</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(observedRotationsFixture.rotations as Array<{
+                flight: string;
+                hops: Array<{ airport: string }>;
+                observed_callsigns: string[];
+                projected_delay_min?: number;
+              }>).map((rotation) => (
+                <tr key={rotation.flight} className="ledger-row">
+                  <td className="mono"><strong>{rotation.flight}</strong></td>
+                  <td className="mono">{rotation.hops.map((hop) => hop.airport).join(" → ")}</td>
+                  <td className="mono rotation-callsigns">{rotation.observed_callsigns.join(" · ")}</td>
+                  <td className="mono">
+                    {rotation.projected_delay_min
+                      ? `+${rotation.projected_delay_min} min`
+                      : "on time"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
     </div>
   );
 }

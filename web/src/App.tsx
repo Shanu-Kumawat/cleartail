@@ -153,22 +153,21 @@ export default function App() {
         onToggleApiTarget={handleToggleApiTarget}
       />
 
-      {route === "/radar" ? (
-        <main id="radar-workspace" className="world-main">
-          <AirfieldWorld
-            flight={flight}
-            onSelectFlight={setFlight}
-            cascade={cascade}
-            airports={airports}
-            loading={loading}
-            onOpenGateHold={handleOpenGateHold}
-            onNavigate={navigate}
-          />
-        </main>
-      ) : (
+      <main id="radar-workspace" className="world-main">
+        <AirfieldWorld
+          flight={flight}
+          onSelectFlight={setFlight}
+          cascade={cascade}
+          airports={airports}
+          loading={loading}
+          onOpenGateHold={handleOpenGateHold}
+          onNavigate={navigate}
+        />
+      </main>
+
+      {route !== "/radar" && (
       <main
-        id="radar-workspace"
-        className="workspace workspace-subpage"
+        className="workspace workspace-subpage workspace-overlay"
       >
         {route === "/airports" && (
           <AirportsPage

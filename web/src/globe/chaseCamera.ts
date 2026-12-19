@@ -47,7 +47,7 @@ export function chaseViewForSample(sample: MovingCraftSample, mode: ChaseMode): 
       lat: nose.lat,
       heightM: sample.heightM + 1_200,
       headingDeg: sample.bearingDeg,
-      pitchDeg: -14,
+      pitchDeg: -5,
     };
   }
   const behind = retreatAlongBearing(sample.position, sample.bearingDeg, 150_000);

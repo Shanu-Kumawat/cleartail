@@ -37,10 +37,12 @@ test("taxi shuttle stays on the ground and reverses bearing on the return", () =
   assert.equal(returning.bearingDeg, 290);
 });
 
-test("opsCameraView frames the runway as an oblique diorama", () => {
+test("opsCameraView frames the tower vantage: low, shallow, looking across the field", () => {
   const view = opsCameraView({ lat: 28.5665, lon: 77.1031 }, runway);
-  assert.equal(view.heightM, 235_000);
+  // control-tower feel in the exaggerated miniature scale: low enough that the
+  // horizon enters the frame, shallow enough to read as a lookout, not a survey
+  assert.ok(view.heightM < 160_000, `expected a low vantage, got ${view.heightM}`);
+  assert.ok(view.pitchDeg > -40, `expected a shallow pitch, got ${view.pitchDeg}`);
   assert.equal(view.headingDeg, (110 + 128 + 180) % 360);
-  assert.equal(view.pitchDeg, -47);
   assert.equal(Number.isFinite(view.lat), true);
 });

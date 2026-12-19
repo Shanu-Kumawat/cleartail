@@ -120,8 +120,8 @@ export function opsCameraView(center: GeoPoint, runway: RunwayGeometry): {
   return {
     lon: back.lon,
     lat: back.lat,
-    heightM: 235_000,
+    heightM: 118_000,
     headingDeg: heading,
-    pitchDeg: -47,
+    pitchDeg: -34,
   };
 }

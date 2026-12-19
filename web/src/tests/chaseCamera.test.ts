@@ -26,7 +26,7 @@ test("cockpit view sits essentially at the craft with a downward scan", () => {
   const view = chaseViewForSample(sample, "cockpit");
   assert.equal(view.heightM, 41_200);
   assert.equal(Math.abs(view.lat - 20) < 0.2, true);
-  assert.equal(view.pitchDeg, -14);
+  assert.equal(view.pitchDeg, -5);
 });
 
 test("bearingFromSamples holds last bearing when stationary", () => {

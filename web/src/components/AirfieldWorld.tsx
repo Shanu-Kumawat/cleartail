@@ -33,7 +33,7 @@ export function AirfieldWorld({
 }: AirfieldWorldProps) {
   const strip = useMemo(() => buildFlightStripModel(cascade), [cascade]);
   const [selectedIcao, setSelectedIcao] = useState(cascade.hops[0]?.airport ?? "VIDP");
-  const [weatherToggles, setWeatherToggles] = useState({ wind: true, rain: true, cloud: true, humidity: false });
+  const [weatherToggles, setWeatherToggles] = useState({ wind: true, rain: true, cloud: true, humidity: true });
   const [opsAirport, setOpsAirport] = useState<string | null>(null);
   const [trackingActive, setTrackingActive] = useState(false);
   const handleTrackingChange = useCallback((active: boolean) => setTrackingActive(active), []);
@@ -189,11 +189,11 @@ export function AirfieldWorld({
             {opsAirport === selectedAirport.icao ? (
               <>
                 <span className="ops-label">SCHEMATIC_OPS_MODEL · not observed movement</span>
-                <button type="button" onClick={() => setOpsAirport(null)}>close ops</button>
+                <button type="button" onClick={() => setOpsAirport(null)}>exit tower</button>
               </>
             ) : (
               <button type="button" onClick={() => setOpsAirport(selectedAirport.icao)}>
-                ops view
+                watch
               </button>
             )}
           </div>

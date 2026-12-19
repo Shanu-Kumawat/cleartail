@@ -68,6 +68,33 @@ export function ApiEndpointsPage({
         </div>
       </div>
 
+      <section className="aws-pipeline" aria-label="AWS pipeline architecture">
+        <div className="pipeline-flow">
+          <span className="pipeline-stage">noaa metar + adsb.lol ingest</span>
+          <span className="pipeline-arrow">→</span>
+          <span className="pipeline-stage">eventbridge · 5 min</span>
+          <span className="pipeline-arrow">→</span>
+          <span className="pipeline-stage">λ metar_ingest</span>
+          <span className="pipeline-arrow">→</span>
+          <span className="pipeline-stage">dynamodb on-demand · ttl</span>
+          <span className="pipeline-arrow">→</span>
+          <span className="pipeline-stage">λ cascade_api · cedar</span>
+          <span className="pipeline-arrow">→</span>
+          <span className="pipeline-stage">api gateway · ap-southeast-2</span>
+        </div>
+        <div className="pipeline-regions">
+          <span className="region-chip active">indo-gangetic fogbelt · live</span>
+          <span className="region-chip">north atlantic corridor</span>
+          <span className="region-chip">east asia maritime</span>
+          <span className="region-chip">gulf superhub mesh</span>
+          <span className="region-chip">trans-pacific long-haul</span>
+        </div>
+        <p className="pipeline-note">
+          the ingest pipeline is region-agnostic — noaa and open-meteo cover the planet; a region is a
+          config pack, not new code. the fogbelt grid is what this hackathon builds end-to-end.
+        </p>
+      </section>
+
       <div className="table-scroll endpoint-ledger-scroll">
         <table className="ops-table endpoint-ledger">
           <thead>

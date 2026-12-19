@@ -671,7 +671,7 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
   const trackingRef = useRef<TrackingState | null>(null);
   const prevSampleRef = useRef<MovingCraftSample | null>(null);
   const sceneModel = useMemo(() => buildGlobeSceneModel(airports, cascade), [airports, cascade]);
-  const defaultToggles = useMemo(() => ({ wind: true, rain: true, cloud: true, humidity: false }), []);
+  const defaultToggles = useMemo(() => ({ wind: true, rain: true, cloud: true, humidity: true }), []);
   const activeToggles = weatherToggles ?? defaultToggles;
 
   useEffect(() => {
@@ -690,6 +690,8 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     let disposed = false;
     let viewer: Cesium.Viewer;
     let handler: Cesium.ScreenSpaceEventHandler | undefined;
+    let swoop: () => void = () => {};
+    let swoopFallback = 0;
     try {
       viewer = new Cesium.Viewer(host, {
         animation: false,
@@ -739,14 +741,33 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
       viewer.scene.screenSpaceCameraController.minimumZoomDistance = 850_000;
       viewer.scene.screenSpaceCameraController.maximumZoomDistance = 18_000_000;
       const focus = cameraFocusForViewport(window.innerWidth);
+      // establishing shot: the whole living planet, swooping into the india
+      // cascade theater when the intro dismisses (or shortly after load for
+      // returning visitors who skip it)
       viewer.camera.setView({
-        destination: Cesium.Cartesian3.fromDegrees(focus.lon, focus.lat, focus.heightM),
+        destination: Cesium.Cartesian3.fromDegrees(38, 26, 15_500_000),
         orientation: {
           heading: Cesium.Math.toRadians(0),
-          pitch: Cesium.Math.toRadians(-82.5),
+          pitch: Cesium.Math.toRadians(-86),
           roll: 0,
         },
       });
+      let swooped = false;
+      swoop = () => {
+        if (swooped || viewer.isDestroyed()) return;
+        swooped = true;
+        viewer.camera.flyTo({
+          destination: Cesium.Cartesian3.fromDegrees(focus.lon, focus.lat, focus.heightM),
+          orientation: {
+            heading: Cesium.Math.toRadians(0),
+            pitch: Cesium.Math.toRadians(-82.5),
+            roll: 0,
+          },
+          duration: 4.2,
+        });
+      };
+      window.addEventListener("cleartail:enter", swoop, { once: true });
+      swoopFallback = window.setTimeout(swoop, 2600);
       setupBaseLayers(viewer, () => disposed);
       let lastHoverIcao: string | null = null;
       handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
@@ -849,6 +870,8 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     }
     return () => {
       disposed = true;
+      window.clearTimeout(swoopFallback);
+      window.removeEventListener("cleartail:enter", swoop);
       handler?.destroy();
       detectionRef.current?.dispose();
       detectionRef.current = null;

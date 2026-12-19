@@ -34,6 +34,7 @@ export function IntroOverlay() {
       /* storage unavailable — overlay simply reappears next load */
     }
     window.setTimeout(() => setVisible(false), 900);
+    window.dispatchEvent(new CustomEvent("cleartail:enter"));
   };
 
   return (
