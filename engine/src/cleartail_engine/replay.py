@@ -55,7 +55,7 @@ def rotation_specs_from_fixture(fixture: dict[str, Any]) -> dict[str, RotationSp
             for hop in row.get("hops", [])
         )
         rotations[flight] = RotationSpec(
-            flight=row.get("flight", flight),
+            flight=row.get("flight") or flight,
             tail_reg=row.get("tail_reg", "UNKNOWN"),
             hops=hops,
         )
