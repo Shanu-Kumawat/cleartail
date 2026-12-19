@@ -450,7 +450,6 @@ function renderScene(
           outlineColor: warm.withAlpha(0.16),
           outlineWidth: 1,
           scaleByDistance: new Cesium.NearFarScalar(800_000, 1.25, 8_000_000, 0.72),
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
         },
       });
     }
@@ -496,7 +495,6 @@ function renderScene(
         }, false),
         color: Cesium.Color.WHITE.withAlpha(0.66),
         scaleByDistance: new Cesium.NearFarScalar(800_000, 1.15, 8_000_000, 0.78),
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
     });
   }
@@ -541,7 +539,6 @@ function renderScene(
         }, false),
         color: Cesium.Color.WHITE.withAlpha(0.5),
         scaleByDistance: new Cesium.NearFarScalar(800_000, 1.1, 8_000_000, 0.85),
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
     });
   }
@@ -564,7 +561,6 @@ function renderScene(
         width: 38,
         height: 38,
         rotation: new Cesium.CallbackProperty(() => -Cesium.Math.toRadians(sampleAt().bearingDeg), false),
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
     });
   }
@@ -1019,7 +1015,6 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
           const phase = reducedMotion ? 0.18 : ((performance.now() / 1000 - spawn) / 52) % 1;
           return Cesium.Color.WHITE.withAlpha(takeoffSample(runway, phase).visible ? 1 : 0);
         }, false),
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
     });
     const taxiEntity = viewer.entities.add({
@@ -1038,7 +1033,6 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
           return -Cesium.Math.toRadians(taxiSample(runway, phase).bearingDeg);
         }, false),
         color: Cesium.Color.WHITE.withAlpha(0.85),
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
       },
     });
     entities.push(takeoffEntity, taxiEntity);
