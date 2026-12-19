@@ -97,7 +97,7 @@ export function ApiEndpointsPage({
 
               <div className="muted-sm">{spec.summary}</div>
               <div className="endpoint-meta">
-                <span>Owner: <b>{spec.owner}</b></span>
+                <span>Service: <b>{spec.owner}</b></span>
                 {res && (
                   <span className={`status-pill ${res.modeLabel === "LIVE_IMPLEMENTED" ? "allow" : res.modeLabel === "ERROR" ? "deny" : "warn"}`}>
                     {res.modeLabel} · HTTP {res.httpStatus ?? "ERR"} · {res.latencyMs}ms

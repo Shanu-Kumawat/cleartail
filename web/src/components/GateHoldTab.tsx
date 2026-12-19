@@ -81,7 +81,7 @@ export function GateHoldTab({
 
   const upstreamAirport = cascade.hops[0]?.airport ?? "VIDP";
   const upstreamCity = cascade.hops[0]?.city ?? "Delhi";
-  const upstreamRvr = cascade.hops[0]?.rvr_m ?? 125;
+  const upstreamRvr = cascade.hops[0]?.rvr_m ?? 150;
 
   const stopPolling = () => {
     if (pollTimerRef.current !== null) {
@@ -183,7 +183,7 @@ export function GateHoldTab({
 
       if (active.awaiting_gate1_data) {
         await releaseGate1Recovery(created.hold_id, {
-          projected_delay_min: Math.max(cascade.projected_delay_min, 135),
+          projected_delay_min: Math.max(cascade.projected_delay_min, 136),
           rvr_m: upstreamRvr,
           telemetry_source: "REPLAY_ARCHIVE",
         });
@@ -330,7 +330,7 @@ export function GateHoldTab({
               {step2Active
                 ? "Pick an option below"
                 : hold?.status === "GREEN_LIGHT_TO_LEAVE"
-                  ? "Delay is small — head to airport!"
+                  ? "Delay is small, head to airport!"
                   : terminal
                     ? "Choice recorded"
                     : "Unlocks if delay > 90 min"}
@@ -385,10 +385,10 @@ export function GateHoldTab({
                   className="btn-danger"
                   disabled={busy}
                   onClick={() =>
-                    handleGate1Release(Math.max(cascade.projected_delay_min, 135), upstreamRvr)
+                    handleGate1Release(Math.max(cascade.projected_delay_min, 136), upstreamRvr)
                   }
                 >
-                  Fog Still Heavy (+{Math.max(cascade.projected_delay_min, 135)}m Delay)
+                  Fog Still Heavy (+{Math.max(cascade.projected_delay_min, 136)}m Delay)
                 </button>
                 <button
                   type="button"
@@ -404,7 +404,7 @@ export function GateHoldTab({
 
           {hold?.awaiting_gate2_human && (
             <div className="panel-card">
-              <h3>Step 2: Delay is +{hold.projected_delay_min ?? 135} min — What would you like to do?</h3>
+              <h3>Step 2: Delay is +{hold.projected_delay_min ?? 136} min. What would you like to do?</h3>
               <p className="muted-sm" style={{ marginTop: 4 }}>
                 ClearTail checks safety rules before allowing any flight switch or family alert.
               </p>
@@ -475,9 +475,9 @@ export function GateHoldTab({
                 {hold.status === "BLOCKED_BY_CEDAR"
                   ? "Safety Rule Blocked This Action"
                   : hold.status === "GREEN_LIGHT_TO_LEAVE"
-                    ? "Green Light — Safe to Leave for the Airport!"
+                    ? "Green Light: Safe to Leave for the Airport!"
                     : hold.status === "TIMED_OUT_SAFE_REMINDER"
-                      ? "Timed Out — Safe Reminder Sent"
+                      ? "Timed Out: Safe Reminder Sent"
                       : "Confirmed & Notification Sent"}
               </h3>
               <p className="muted-sm" style={{ marginTop: 6 }}>

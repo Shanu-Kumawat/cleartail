@@ -58,9 +58,11 @@ export function CascadeRadarTab({
             <span className="tag subtle">
               {cascade.provenance.weather === "LIVE_NOAA"
                 ? "Live Weather"
-                : cascade.mode === "clear_morning"
-                  ? "Replay: Clear Morning"
-                  : "Replay: Fog Day"}
+                : cascade.provenance.weather === "MIXED_LIVE_AND_REPLAY"
+                  ? "Mixed Live + Replay"
+                  : cascade.mode === "clear_morning"
+                    ? "Replay: Clear Morning"
+                    : "Replay: Fog Day"}
             </span>
           </div>
 
@@ -72,7 +74,7 @@ export function CascadeRadarTab({
 
           <p className="verdict-copy">
             {isHold
-              ? `The airport screen still says "On Time", but the plane for your trip is stuck in heavy morning fog in ${hop1?.city}. Fog should start clearing around ${cascade.fog_lift_eta_ist ?? "10:45 AM"}.`
+              ? `The airport screen still says "On Time", but the plane for your trip is stuck in heavy morning fog in ${hop1?.city}. Fog should start clearing around ${cascade.fog_lift_eta_ist ?? "11:30 IST"}.`
               : `We checked every stop your airplane makes before your flight. Weather is clear everywhere, so you can head to the airport normally.`}
           </p>
         </div>
@@ -155,8 +157,8 @@ export function CascadeRadarTab({
                     </div>
                     <div className="muted-sm">
                       {blocked
-                        ? `Likely delayed too — ${originCity} currently has heavy fog.`
-                        : `Good choice — ${originCity} has clear skies and no fog delays.`}
+                        ? `Likely delayed too: ${originCity} currently has heavy fog.`
+                        : `Good choice: ${originCity} has clear skies and no fog delays.`}
                     </div>
                   </div>
                 );

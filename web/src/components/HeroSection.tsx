@@ -42,7 +42,7 @@ export function HeroSection({
             </h1>
 
             <p className="hero-subtitle">
-              Airport screens only show local weather. We check where your airplane is coming from —
+              Airport screens only show local weather. We check where your airplane is coming from,
               {isHold
                 ? ` warning you early about ${cascade.flight}'s ${delayText} fog delay so you don't get stuck waiting at the airport.`
                 : ` confirming ${cascade.flight} has clear skies along its entire route.`}
