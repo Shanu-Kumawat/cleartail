@@ -288,7 +288,7 @@ export class ClearTailStack extends cdk.Stack {
       BEDROCK_MANTLE_MODEL: "google.gemma-3-27b-it",
     };
 
-    const mkLambda = (constructId: string, folder: string, timeoutSec = 30) => {
+    const mkLambda = (constructId: string, folder: string, timeoutSec = 30, memorySize = 256) => {
       const logGroup = new logs.LogGroup(this, `${constructId}Logs`, {
         retention: logs.RetentionDays.TWO_WEEKS,
         removalPolicy: cdk.RemovalPolicy.DESTROY,
@@ -297,9 +297,11 @@ export class ClearTailStack extends cdk.Stack {
         runtime: lambda.Runtime.PYTHON_3_12,
         architecture: lambda.Architecture.ARM_64,
         handler: "handler.handler",
-        code: lambda.Code.fromAsset(path.join(repoRoot, "lambdas", folder)),
+        code: lambda.Code.fromAsset(path.join(repoRoot, "lambdas", folder), {
+          exclude: ["tests/**", "scripts/**", "README.md", "**/__pycache__/**", "*.pyc"],
+        }),
         layers: [sharedLayer],
-        memorySize: 256,
+        memorySize,
         timeout: cdk.Duration.seconds(timeoutSec),
         tracing: lambda.Tracing.ACTIVE,
         logGroup,
@@ -307,7 +309,7 @@ export class ClearTailStack extends cdk.Stack {
       });
     };
 
-    const metarIngestFn = mkLambda("MetarIngestFn", "metar_ingest", 45);
+    const metarIngestFn = mkLambda("MetarIngestFn", "metar_ingest", 120, 512);
     const cascadeApiFn = mkLambda("CascadeApiFn", "cascade_api", 30);
     const workflowApiFn = mkLambda("WorkflowApiFn", "workflow_api", 30);
     const pollyVoiceFn = mkLambda("PollyVoiceFn", "polly_voice", 30);
