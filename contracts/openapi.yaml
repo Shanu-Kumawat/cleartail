@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: ClearTail API
   version: 0.1.0
-  description: Deterministic winter fog-cascade predictor, GateHold Step Functions controller, and Cedar-guarded Strands co-pilot.
+  description: Deterministic winter fog-cascade predictor, GateHold Step Functions controller, and Cedar-guarded Bedrock Mantle co-pilot.
 paths:
   /v1/health:
     get:
@@ -86,7 +86,7 @@ paths:
           description: Decision applied after Cedar verification
   /v1/copilot:
     post:
-      summary: Ask the Strands Agent co-pilot in English or Hindi (with Cedar policy check)
+      summary: Ask the Bedrock Mantle co-pilot in English or Hindi (with Cedar policy check and numeric verifier)
       responses:
         "200":
           description: Fact-verified explanation + Cedar ALLOW/DENY trace

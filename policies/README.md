@@ -16,9 +16,10 @@ documentation.
 - The live policy store (`ap-southeast-2`) now carries all **10 hardened Cedar
   policies** (4 narrow permits + 6 forbids, no blanket permit).
 - Local Cedar tests pass: **69 passed** (`policies/tests`). Together with the
-  mocked cascade API and voice tests the local suite is **416 passed**.
+  mocked cascade API and voice tests the local suite is **425 passed**.
 - CI installs `cedarpy==4.12.2` and runs `policies/tests`,
-  `lambdas/cascade_api/tests`, and `lambdas/polly_voice/tests`.
+  `lambdas/cascade_api/tests`, `lambdas/polly_voice/tests`,
+  `lambdas/metar_ingest/tests`, and `lambdas/workflow_api/tests`.
 - The fail-closed Verified Permissions adapter, deterministic cascade engine
   wiring, Mantle copilot + fact verifier, DynamoDB audit writer/reader, and
   Polly voice handler live in `lambdas/cascade_api/` and `lambdas/polly_voice/`
@@ -31,9 +32,10 @@ documentation.
   `https://je81la0ru6.execute-api.ap-southeast-2.amazonaws.com`: real Cedar
   DENY/ALLOW with audit rows, verified Mantle copilot answer, and Polly `Kajal`
   MP3 URL with cache hit.
-- **Remaining dependency (Person 1):** live NOAA ingest (`metar_ingest` writing
-  `PK=AIRPORT#<ICAO>` rows). Until then `/v1/airports?mode=live` and
-  `/v1/cascade?mode=live` fall back with an explicit `REPLAY_ARCHIVE` label.
+- Live NOAA ingest (`metar_ingest`) is deployed and populating `PK=AIRPORT#<ICAO>`
+  rows across all 11 airports, so `/v1/airports?mode=live` and
+  `/v1/cascade?mode=live` serve live `LIVE_NOAA` telemetry (with explicit
+  `REPLAY_ARCHIVE` fallback if any airport snapshot is absent).
 
 ## Policy model
 
@@ -203,17 +205,15 @@ with reason `AUDIT_WRITE_FAILED`; no side effect proceeds unaudited.
    needs no `strands-agents` package in the Lambda bundle. The shared layer
    bundles `httpx`; `boto3` is provided by the Python 3.12 Lambda runtime;
    `cedarpy` is local-test only.
-5. **Region:** all live resources target `ap-southeast-2` (Sydney), superseding
-   the brief/playbook's `ap-south-1`.
+5. **Region:** all live resources target `ap-southeast-2` (Sydney).
 6. **Voice AVP grant:** `PollyVoiceFn` has `verifiedpermissions:IsAuthorized`
    on the policy store; a consented family SNS alert has been verified live.
 7. **Live smoke proof:** `/v1/cascade?flight=6E-214&mode=delhi_meltdown` returns
    VILK alternative `6E-519` DENY (`forbid-fog-tainted-rebook`) and VABB
    alternative `QP-1402` ALLOW (`permit-clean-rebook`), both audited, and
    `/v1/voice` returns a `Kajal` MP3 URL with `cache_hit: true` on repeat.
-   `python lambdas/cascade_api/scripts/live_smoke.py` checks these (currently
-   7/7 passing).
-8. **Remaining dependency (Person 1):** live NOAA ingest (`metar_ingest`
-   writing `PK=AIRPORT#<ICAO>` rows). Until it lands, `/v1/airports?mode=live`
-   and `/v1/cascade?mode=live` fall back with an explicit `REPLAY_ARCHIVE`
-   label rather than presenting replay data as live.
+   `python lambdas/cascade_api/scripts/live_smoke.py` checks these (7/7 passing).
+8. **Live NOAA ingest:** `metar_ingest` is deployed and populating
+   `PK=AIRPORT#<ICAO>` rows across all 11 tracked airports (`11/11 LIVE_NOAA`),
+   falling back with an explicit `REPLAY_ARCHIVE` label only if an airport row
+   is missing.
