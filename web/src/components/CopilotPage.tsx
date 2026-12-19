@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { askCopilot } from "../api/cleartailClient";
 import type { CascadeResponse, CopilotLang, CopilotMessage } from "../types/cleartail";
+import { SendIcon, ShieldAlertIcon, ShieldCheckIcon } from "./Icons";
 
 interface CopilotPageProps {
   cascade: CascadeResponse;
@@ -15,8 +16,8 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
       id: "welcome",
       role: "assistant",
       lang: "en",
-      text: `Hi! Ask me why ${cascade.flight} is delayed or which alternative flight is safe to book (in English or हिन्दी).`,
-      provenance: "Verified with flight engine",
+      text: `Hi! Ask me why ${cascade.flight} is delayed or which backup flight is safe to book (in English or हिन्दी). Every number is verified against the deterministic engine before it reaches you.`,
+      provenance: "ENGINE_VERIFIED",
       cedar_badge: "INFO",
     },
   ]);
@@ -43,12 +44,13 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
     <div className="page-stack">
       <div className="page-header">
         <div>
-          <h1>Travel Assistant (English &amp; हिन्दी)</h1>
+          <h1>Travel Helper · English &amp; हिन्दी</h1>
           <p className="muted-sm">
-            Get clear answers grounded in real weather numbers, plus safe alternative flights.
+            Amazon Bedrock Mantle phrases clear answers from live METAR &amp; queue facts; a strict
+            numeric verifier blocks any ungrounded figure.
           </p>
         </div>
-        <div className="mode-switch">
+        <div className="mode-switch" role="group" aria-label="Assistant language">
           <button
             type="button"
             className={lang === "en" ? "mode-btn active" : "mode-btn"}
@@ -95,26 +97,53 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
             >
               {lang === "hi" ? "सुरक्षित विकल्प कौन सा है?" : "Which backup flight is safe?"}
             </button>
+            <button
+              type="button"
+              className="btn-chip"
+              onClick={() =>
+                void sendPrompt(
+                  lang === "hi"
+                    ? "कोहरा कब तक छंटेगा?"
+                    : "When should the upstream fog lift?"
+                )
+              }
+            >
+              {lang === "hi" ? "कोहरा कब तक छंटेगा?" : "When will the fog lift?"}
+            </button>
           </div>
 
           <div className="chat-log tall">
             {messages.map((m) => (
               <div key={m.id} className={`chat-msg ${m.role}`}>
                 <div className="chat-meta">
-                  <strong>{m.role === "user" ? "You" : "ClearTail Assistant"}</strong>
-                  {m.provenance && <span className="tag subtle">{m.provenance}</span>}
+                  <strong>{m.role === "user" ? "You" : "ClearTail Co-Pilot"}</strong>
+                  {m.provenance && <span className="tag subtle mono">{m.provenance}</span>}
                 </div>
-                <div>{m.text}</div>
+                <div className="chat-body">{m.text}</div>
                 {m.verified_numbers && m.verified_numbers.length > 0 && (
                   <div className="verified-row">
-                    Checked facts:{" "}
+                    <span>Verified facts:</span>
                     {m.verified_numbers.map((n) => (
-                      <code key={n}>{n}</code>
+                      <code key={n} className="mono">{n}</code>
                     ))}
                   </div>
                 )}
               </div>
             ))}
+
+            {loading && (
+              <div className="chat-msg assistant typing-msg" aria-live="polite">
+                <div className="chat-meta">
+                  <strong>ClearTail Co-Pilot</strong>
+                  <span className="tag subtle mono">VERIFYING FACTS</span>
+                </div>
+                <div className="typing-shimmer" aria-hidden="true">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+              </div>
+            )}
           </div>
 
           <form
@@ -131,70 +160,76 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
               placeholder={
                 lang === "hi"
                   ? "हिन्दी या अंग्रेज़ी में अपना सवाल लिखें..."
-                  : "Ask about your delay or alternative flights..."
+                  : "Ask about your delay, fog lift time, or safe backups..."
               }
             />
             <button type="submit" className="btn-primary" disabled={loading || !input.trim()}>
-              {loading ? "Replying..." : "Send"}
+              <SendIcon size={15} />
+              <span>{loading ? "Replying..." : "Send"}</span>
             </button>
           </form>
         </div>
 
         <div className="col-5 stack-col">
           <div className="panel-card">
-            <h3>Alternative Flight Safety Check</h3>
+            <h3>Cedar Alternative Screening</h3>
             <p className="muted-xs" style={{ marginTop: 4 }}>
-              We check where each backup airplane is coming from before recommending it.
+              Every backup flight is screened against upstream visibility before recommendation.
             </p>
-            <div className="alts" style={{ marginTop: 12 }}>
-              {cascade.alternatives.map((alt) => (
-                <div
-                  key={alt.flight}
-                  className={`alt-card ${alt.cedar_decision === "DENY" ? "deny" : "allow"}`}
-                >
-                  <div className="hop-head">
-                    <strong>
-                      {alt.flight} · {alt.departure_ist} IST
-                    </strong>
-                    <span className={`status-pill ${alt.cedar_decision === "DENY" ? "deny" : "allow"}`}>
-                      {alt.cedar_decision === "DENY" ? "Blocked (Fog)" : "Safe to Book"}
-                    </span>
+            <div className="alts-stack" style={{ marginTop: 14 }}>
+              {cascade.alternatives.map((alt) => {
+                const blocked = alt.cedar_decision === "DENY";
+                return (
+                  <div
+                    key={alt.flight}
+                    className={`boarding-alt ${blocked ? "deny" : "allow"}`}
+                  >
+                    <div className="boarding-alt-head">
+                      <strong className="mono">
+                        {alt.flight} · {alt.departure_ist} IST
+                      </strong>
+                      <span className={`cedar-verdict-pill ${blocked ? "deny" : "allow"}`}>
+                        {blocked ? <ShieldAlertIcon size={12} /> : <ShieldCheckIcon size={12} />}
+                        <span>{blocked ? "Cedar Blocked" : "Safe to Book"}</span>
+                      </span>
+                    </div>
+                    <div className="hop-meta">
+                      Origin <b className="mono">{alt.upstream_origin}</b> · Extra fare{" "}
+                      <b className="mono">+₹{alt.fare_delta_inr.toLocaleString("en-IN")}</b>
+                    </div>
+                    <div className="muted-sm">{alt.cedar_reason}</div>
                   </div>
-                  <div className="hop-meta">
-                    Origin: <b>{alt.upstream_origin}</b> · Extra fare: +₹{alt.fare_delta_inr}
-                  </div>
-                  <div className="muted-sm">{alt.cedar_reason}</div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
-          <details className="panel-card">
-            <summary className="details-summary">View 6 Automatic Safety Rules (Cedar)</summary>
-            <ul className="policy-list" style={{ marginTop: 10 }}>
+          <details className="panel-card" open>
+            <summary className="details-summary">6 Fail-Closed Safety Rules (AWS Cedar)</summary>
+            <ul className="policy-list" style={{ marginTop: 12 }}>
               <li>
                 <strong>1. No Foggy Backups</strong>
-                <span className="muted-xs">Never suggests a backup flight whose plane is coming from a foggy airport.</span>
+                <span className="muted-xs">Never suggests a backup flight whose plane originates at a foggy hub.</span>
               </li>
               <li>
                 <strong>2. Respects Budget</strong>
-                <span className="muted-xs">Blocks expensive switches above your price limit.</span>
+                <span className="muted-xs">Blocks expensive switches above your fare ceiling.</span>
               </li>
               <li>
-                <strong>3. You Stay in Control</strong>
-                <span className="muted-xs">Never rebooks your ticket without your explicit tap.</span>
+                <strong>3. Explicit Confirmation</strong>
+                <span className="muted-xs">Never rebooks a ticket without your direct confirmation tap.</span>
               </li>
               <li>
                 <strong>4. Family Permission</strong>
-                <span className="muted-xs">Only alerts pickup contacts if you opt in.</span>
+                <span className="muted-xs">Only alerts pickup contacts when opt-in consent is active.</span>
               </li>
               <li>
                 <strong>5. Quiet Hours</strong>
-                <span className="muted-xs">Won&apos;t wake family before 7 AM unless delay exceeds 2 hours.</span>
+                <span className="muted-xs">Respects pre-07:00 IST quiet hours unless delay exceeds 2 hours.</span>
               </li>
               <li>
                 <strong>6. Fresh Weather Only</strong>
-                <span className="muted-xs">Refuses switch advice if weather data is older than 90 minutes.</span>
+                <span className="muted-xs">Refuses switch advice if upstream METAR data is older than 90 min.</span>
               </li>
             </ul>
           </details>

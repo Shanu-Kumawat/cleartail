@@ -14,6 +14,7 @@ import type {
   VoiceLang,
   VoiceResponse,
 } from "../types/cleartail";
+import { BoltIcon, ShieldAlertIcon, ShieldCheckIcon, VolumeIcon } from "./Icons";
 
 interface GateHoldTabProps {
   cascade: CascadeResponse;
@@ -62,7 +63,6 @@ export function GateHoldTab({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Advanced policy test inputs (tucked cleanly inside expandable section)
   const [selectedAlt, setSelectedAlt] = useState<string>(
     cascade.alternatives[1]?.flight ?? cascade.alternatives[0]?.flight ?? "QP-1402"
   );
@@ -76,12 +76,21 @@ export function GateHoldTab({
   const [voiceResult, setVoiceResult] = useState<VoiceResponse | null>(null);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [voiceLoading, setVoiceLoading] = useState(false);
+  const [audioPlaying, setAudioPlaying] = useState(false);
 
   const pollTimerRef = useRef<number | null>(null);
 
   const upstreamAirport = cascade.hops[0]?.airport ?? "VIDP";
   const upstreamCity = cascade.hops[0]?.city ?? "Delhi";
   const upstreamRvr = cascade.hops[0]?.rvr_m ?? 150;
+
+  useEffect(() => {
+    const cleanDefault =
+      cascade.alternatives.find((a) => a.cedar_decision === "ALLOW")?.flight ??
+      cascade.alternatives[0]?.flight ??
+      "QP-1402";
+    setSelectedAlt(cleanDefault);
+  }, [cascade.flight, cascade.alternatives]);
 
   const stopPolling = () => {
     if (pollTimerRef.current !== null) {
@@ -261,6 +270,8 @@ export function GateHoldTab({
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(resp.text);
           utter.lang = voiceLang;
+          utter.onstart = () => setAudioPlaying(true);
+          utter.onend = () => setAudioPlaying(false);
           window.speechSynthesis.speak(utter);
           setVoiceNote("Playing voice preview locally.");
         } else {
@@ -285,8 +296,8 @@ export function GateHoldTab({
         <div>
           <h1>Flight Watch &amp; Family Alerts</h1>
           <p className="muted-sm">
-            Stay comfortably at home while ClearTail watches {upstreamCity}&apos;s fog for{" "}
-            <b>{cascade.flight}</b> and notifies you when to move or switch.
+            Durable AWS Step Functions <code className="mono">ClearTail-GateHold</code> watches{" "}
+            {upstreamCity}&apos;s fog for <b>{cascade.flight}</b> at zero idle compute cost.
           </p>
         </div>
         <div className="header-actions">
@@ -299,41 +310,48 @@ export function GateHoldTab({
             onClick={handle15sDemoAccelerator}
             disabled={busy}
           >
-            ⚡ Quick Demo (Skip to Choice)
+            <BoltIcon size={15} />
+            <span>Quick Demo (Jump to Gate 2)</span>
           </button>
         </div>
       </div>
 
       {error && <div className="error-banner">{error}</div>}
 
-      {/* Simple 3-Step Traveler Progress */}
+      {/* Connected 3-Stage Step Functions Pipeline */}
       <div className="steps-3">
         <div className={`sfn-step ${hold?.awaiting_gate1_data ? "active" : step1Done ? "done" : ""}`}>
-          <span className="sfn-num">1</span>
-          <div>
-            <strong>Watching {upstreamCity} Weather</strong>
+          <span className="sfn-num mono">01</span>
+          <div className="sfn-step-body">
+            <div className="sfn-step-top">
+              <strong>Gate 1: {upstreamCity} Weather</strong>
+              {hold?.awaiting_gate1_data && <span className="pulse-chip">PAUSED · $0 IDLE</span>}
+            </div>
             <div className="muted-xs">
               {!hold
                 ? "Click Start Watching above"
                 : hold.awaiting_gate1_data
-                  ? `Waiting for ${upstreamCity} visibility update`
-                  : `Updated: +${hold.projected_delay_min ?? cascade.projected_delay_min} min delay`}
+                  ? `Waiting for ${upstreamCity} visibility recovery`
+                  : `Released: +${hold.projected_delay_min ?? cascade.projected_delay_min} min delay`}
             </div>
           </div>
         </div>
 
         <div className={`sfn-step ${step2Active ? "active" : terminal ? "done" : ""}`}>
-          <span className="sfn-num">2</span>
-          <div>
-            <strong>Choose What To Do</strong>
+          <span className="sfn-num mono">02</span>
+          <div className="sfn-step-body">
+            <div className="sfn-step-top">
+              <strong>Gate 2: Traveler Decision</strong>
+              {step2Active && <span className="pulse-chip">YOUR TAP</span>}
+            </div>
             <div className="muted-xs">
               {step2Active
-                ? "Pick an option below"
+                ? "Choose a safe option below"
                 : hold?.status === "GREEN_LIGHT_TO_LEAVE"
-                  ? "Delay is small, head to airport!"
+                  ? "Delay is small, head to airport"
                   : terminal
-                    ? "Choice recorded"
-                    : "Unlocks if delay > 90 min"}
+                    ? "Decision recorded"
+                    : "Activates if delay > 90 min"}
             </div>
           </div>
         </div>
@@ -343,43 +361,49 @@ export function GateHoldTab({
             hold?.status === "BLOCKED_BY_CEDAR" ? "deny" : terminal ? "allow" : ""
           }`}
         >
-          <span className="sfn-num">3</span>
-          <div>
-            <strong>Safety Check &amp; Alert</strong>
+          <span className="sfn-num mono">03</span>
+          <div className="sfn-step-body">
+            <div className="sfn-step-top">
+              <strong>Cedar Safety Check</strong>
+            </div>
             <div className="muted-xs">
               {hold?.status === "BLOCKED_BY_CEDAR"
-                ? "Blocked for your safety (fog/rule)"
+                ? "Blocked by fail-closed Cedar rule"
                 : hold?.status === "ACTION_APPROVED_AND_NOTIFIED"
-                  ? "Approved & alerts sent"
+                  ? "Approved & alerts dispatched"
                   : hold?.status === "GREEN_LIGHT_TO_LEAVE"
-                    ? "Green light sent!"
-                    : "Pending"}
+                    ? "Green light notification sent"
+                    : "Awaiting decision"}
             </div>
           </div>
         </div>
       </div>
 
-      {/* Interactive Main Panel */}
+      {/* Main Interactive Workspace */}
       <div className="grid-12">
         <div className="col-7 stack-col">
           {!hold && (
             <div className="panel-card">
               <h3>Ready to Watch {cascade.flight}</h3>
-              <p className="muted-sm" style={{ marginTop: 6 }}>
-                Click <b>Start Watching</b> to monitor weather in {upstreamCity}, or click{" "}
-                <b>⚡ Quick Demo</b> to jump straight to choosing a backup flight.
+              <p className="muted-sm" style={{ marginTop: 8 }}>
+                Click <b>Start Watching</b> to launch a live Step Functions execution paused at Gate 1
+                until {upstreamCity} clears, or click <b>Quick Demo</b> to advance directly to the
+                Cedar-guarded rebooking choices.
               </p>
             </div>
           )}
 
           {hold?.awaiting_gate1_data && (
             <div className="panel-card">
-              <h3>Step 1: Waiting for {upstreamCity} Weather Update</h3>
-              <p className="muted-sm" style={{ marginTop: 6 }}>
-                Normally this waits automatically in the cloud until {upstreamCity} clears. For a
-                quick test, simulate what happens next:
+              <div className="panel-head-row">
+                <h3>Gate 1: Waiting for {upstreamCity} Weather Update</h3>
+                <span className="status-pill warn">waitForTaskToken</span>
+              </div>
+              <p className="muted-sm" style={{ marginTop: 8 }}>
+                In production, Step Functions stays paused at zero compute cost until live NOAA METAR
+                confirms recovery. Simulate the next weather update below:
               </p>
-              <div className="action-bar" style={{ marginTop: 12 }}>
+              <div className="action-bar" style={{ marginTop: 14 }}>
                 <button
                   type="button"
                   className="btn-danger"
@@ -404,54 +428,64 @@ export function GateHoldTab({
 
           {hold?.awaiting_gate2_human && (
             <div className="panel-card">
-              <h3>Step 2: Delay is +{hold.projected_delay_min ?? 136} min. What would you like to do?</h3>
-              <p className="muted-sm" style={{ marginTop: 4 }}>
-                ClearTail checks safety rules before allowing any flight switch or family alert.
+              <div className="panel-head-row">
+                <h3>
+                  Gate 2: Delay is +{hold.projected_delay_min ?? 136} min
+                </h3>
+                <span className="status-pill warn">Human Confirmation Required</span>
+              </div>
+              <p className="muted-sm" style={{ marginTop: 6 }}>
+                Amazon Verified Permissions evaluates all 10 Cedar policies before any flight switch or
+                family pickup alert is approved.
               </p>
 
               <div className="choice-cards">
-                {cascade.alternatives.map((alt) => (
-                  <div
-                    key={alt.flight}
-                    className={`choice-card ${alt.cedar_decision === "DENY" ? "risky" : "safe"}`}
-                  >
-                    <div className="hop-head">
-                      <strong>
-                        Switch to {alt.flight} ({alt.departure_ist} IST)
-                      </strong>
-                      <span className={`status-pill ${alt.cedar_decision === "DENY" ? "deny" : "allow"}`}>
-                        {alt.cedar_decision === "DENY" ? "Risky (Fog)" : "Safe & Clear"}
-                      </span>
-                    </div>
-                    <p className="muted-xs" style={{ margin: "6px 0 10px" }}>
-                      Plane comes from <b>{alt.upstream_origin}</b> · Fare difference: +₹
-                      {alt.fare_delta_inr}
-                    </p>
-                    <button
-                      type="button"
-                      className={alt.cedar_decision === "DENY" ? "btn-secondary" : "btn-primary"}
-                      disabled={busy}
-                      onClick={() => {
-                        setSelectedAlt(alt.flight);
-                        void handleGate2Decision("switch", alt.flight);
-                      }}
+                {cascade.alternatives.map((alt) => {
+                  const blocked = alt.cedar_decision === "DENY";
+                  return (
+                    <div
+                      key={alt.flight}
+                      className={`choice-card ${blocked ? "risky" : "safe"}`}
                     >
-                      {alt.cedar_decision === "DENY"
-                        ? `Test Blocked Switch (${alt.flight})`
-                        : `Switch to Safe Flight (${alt.flight})`}
-                    </button>
-                  </div>
-                ))}
+                      <div className="hop-head">
+                        <strong className="mono">
+                          {alt.flight} · {alt.departure_ist} IST
+                        </strong>
+                        <span className={`cedar-verdict-pill ${blocked ? "deny" : "allow"}`}>
+                          {blocked ? <ShieldAlertIcon size={12} /> : <ShieldCheckIcon size={12} />}
+                          <span>{blocked ? "Fog Risk" : "Safe & Clear"}</span>
+                        </span>
+                      </div>
+                      <p className="muted-xs" style={{ margin: "8px 0 12px" }}>
+                        Origin <b className="mono">{alt.upstream_origin}</b> · Fare difference{" "}
+                        <b className="mono">+₹{alt.fare_delta_inr.toLocaleString("en-IN")}</b>
+                      </p>
+                      <button
+                        type="button"
+                        className={blocked ? "btn-secondary" : "btn-primary"}
+                        disabled={busy}
+                        onClick={() => {
+                          setSelectedAlt(alt.flight);
+                          void handleGate2Decision("switch", alt.flight);
+                        }}
+                      >
+                        {blocked
+                          ? `Test Cedar Block (${alt.flight})`
+                          : `Switch to Safe Flight (${alt.flight})`}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
 
-              <div className="action-bar" style={{ marginTop: 14 }}>
+              <div className="action-bar" style={{ marginTop: 16 }}>
                 <button
                   type="button"
                   className="btn-secondary"
                   disabled={busy}
                   onClick={() => void handleGate2Decision("keep")}
                 >
-                  Keep My Current Flight
+                  Keep Current Flight
                 </button>
                 <button
                   type="button"
@@ -467,27 +501,32 @@ export function GateHoldTab({
 
           {hold && terminal && (
             <div
-              className={`panel-card ${
-                hold.status === "BLOCKED_BY_CEDAR" ? "border-deny" : "border-allow"
+              className={`panel-card terminal-verdict ${
+                hold.status === "BLOCKED_BY_CEDAR" ? "deny" : "allow"
               }`}
             >
-              <h3>
-                {hold.status === "BLOCKED_BY_CEDAR"
-                  ? "Safety Rule Blocked This Action"
-                  : hold.status === "GREEN_LIGHT_TO_LEAVE"
-                    ? "Green Light: Safe to Leave for the Airport!"
-                    : hold.status === "TIMED_OUT_SAFE_REMINDER"
-                      ? "Timed Out: Safe Reminder Sent"
-                      : "Confirmed & Notification Sent"}
-              </h3>
-              <p className="muted-sm" style={{ marginTop: 6 }}>
+              <div className="panel-head-row">
+                <h3>
+                  {hold.status === "BLOCKED_BY_CEDAR"
+                    ? "Cedar Policy Blocked This Action"
+                    : hold.status === "GREEN_LIGHT_TO_LEAVE"
+                      ? "Green Light: Safe to Leave for the Airport"
+                      : hold.status === "TIMED_OUT_SAFE_REMINDER"
+                        ? "Timed Out: Safe Reminder Sent"
+                        : "Approved & Notification Sent"}
+                </h3>
+                {hold.cedar_result && (
+                  <code className="cedar-policy-chip">{hold.cedar_result.policy_id}</code>
+                )}
+              </div>
+              <p className="muted-sm" style={{ marginTop: 8 }}>
                 {hold.cedar_result?.reason ||
                   hold.timeline[hold.timeline.length - 1]?.detail}
               </p>
               <button
                 type="button"
                 className="btn-secondary"
-                style={{ marginTop: 10 }}
+                style={{ marginTop: 12 }}
                 onClick={() => void handleStart()}
               >
                 Start Another Watch
@@ -495,16 +534,17 @@ export function GateHoldTab({
             </div>
           )}
 
-          {/* Friendly Voice Message Card */}
-          <div className="panel-card">
+          {/* Amazon Polly Kajal Voice Deck */}
+          <div className="panel-card voice-deck">
             <div className="panel-head-row">
               <div>
-                <h3>Send Voice Update to Family</h3>
+                <h3>Family Voice Alert · Amazon Polly</h3>
                 <p className="muted-xs">
-                  Bilingual voice alert in Hindi or Indian English (Amazon Polly · Kajal).
+                  Bilingual neural voice (<span className="mono">Kajal</span>) cached in private S3 for
+                  instant replay.
                 </p>
               </div>
-              <div className="mode-switch">
+              <div className="mode-switch" role="group" aria-label="Voice language">
                 {(["hi-IN", "en-IN"] as VoiceLang[]).map((lang) => (
                   <button
                     key={lang}
@@ -518,65 +558,91 @@ export function GateHoldTab({
               </div>
             </div>
 
-            <p className="voice-preview" style={{ marginTop: 10 }}>
-              {defaultVoiceText}
-            </p>
+            <div className="voice-preview-box">
+              <div className={`voice-wave ${audioPlaying || voiceLoading ? "playing" : ""}`} aria-hidden="true">
+                <span />
+                <span />
+                <span />
+                <span />
+                <span />
+              </div>
+              <p className="voice-preview-text">{defaultVoiceText}</p>
+            </div>
 
-            <div className="action-bar">
+            <div className="action-bar" style={{ marginTop: 14 }}>
               <button
                 type="button"
                 className="btn-primary"
                 onClick={handlePlayVoice}
                 disabled={voiceLoading}
               >
-                {voiceLoading ? "Preparing audio..." : "🔊 Play Family Voice Alert"}
+                <VolumeIcon size={16} />
+                <span>{voiceLoading ? "Synthesizing audio..." : "Play Family Voice Alert"}</span>
               </button>
+              {voiceResult && (
+                <span className="tag subtle mono">
+                  {voiceResult.cache_hit ? "S3 CACHE HIT · ₹0.04" : "POLLY LIVE · ₹0.20"}
+                </span>
+              )}
               {voiceNote && <span className="muted-xs">{voiceNote}</span>}
             </div>
 
             {voiceResult?.audio_url && (
-              <audio controls src={voiceResult.audio_url} style={{ width: "100%", marginTop: 10 }} />
+              <audio
+                controls
+                src={voiceResult.audio_url}
+                onPlay={() => setAudioPlaying(true)}
+                onPause={() => setAudioPlaying(false)}
+                onEnded={() => setAudioPlaying(false)}
+                className="voice-audio-player"
+              />
             )}
           </div>
         </div>
 
-        {/* Right 5 columns: Clean Activity Summary + Collapsible Technical Details */}
+        {/* Right 5 columns: Activity Rail + Collapsible Judge Controls */}
         <div className="col-5 stack-col">
           <div className="panel-card">
-            <h3>Live Activity Log</h3>
+            <div className="panel-head-row">
+              <h3>Step Functions Timeline</h3>
+              {hold && <code className="mono">{hold.hold_id}</code>}
+            </div>
             {hold ? (
-              <ul className="timeline" style={{ marginTop: 12 }}>
+              <ul className="timeline" style={{ marginTop: 14 }}>
                 {hold.timeline.map((ev, idx) => (
                   <li key={`${ev.at}-${idx}`}>
                     <div className="tl-head">
                       <strong>{ev.state.replace(/_/g, " ")}</strong>
-                      <span className="muted-xs">{new Date(ev.at).toLocaleTimeString()}</span>
+                      <span className="muted-xs mono">{new Date(ev.at).toLocaleTimeString()}</span>
                     </div>
                     <div className="muted-sm">{ev.detail}</div>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="muted-sm" style={{ marginTop: 8 }}>
-                Activity updates will appear here once you start watching a flight.
+              <p className="muted-sm" style={{ marginTop: 10 }}>
+                State transitions, task tokens, and Cedar audit confirmations will appear here once a
+                watch starts.
               </p>
             )}
           </div>
 
           <details className="panel-card">
             <summary className="details-summary">
-              Developer &amp; Judge Controls (AWS Step Functions &amp; Cedar Rules)
+              Developer &amp; Judge Controls (Step Functions &amp; Cedar Rules)
             </summary>
-            <div style={{ marginTop: 12 }}>
-              <div className="kv-list" style={{ marginBottom: 12 }}>
+            <div style={{ marginTop: 14 }}>
+              <div className="kv-list" style={{ marginBottom: 14 }}>
                 <div>
-                  <span>Backend Mode</span>
-                  <code>{getApiBase() ? "Live AWS Step Functions" : "Local Simulation"}</code>
+                  <span>Backend Engine</span>
+                  <code className="mono">
+                    {getApiBase() ? "Live AWS Step Functions" : "Local Simulation"}
+                  </code>
                 </div>
                 {hold && (
                   <div>
-                    <span>Hold ID</span>
-                    <code>{hold.hold_id}</code>
+                    <span>Execution Hold ID</span>
+                    <code className="mono">{hold.hold_id}</code>
                   </div>
                 )}
               </div>
@@ -601,7 +667,7 @@ export function GateHoldTab({
                   />
                 </label>
                 <label className="field">
-                  <span>Weather Age (min, &gt;90 blocks)</span>
+                  <span>METAR Age (min, &gt;90 blocks)</span>
                   <input
                     type="number"
                     min={0}

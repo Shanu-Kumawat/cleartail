@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AppRoute, DemoMode, HealthResponse } from "../types/cleartail";
+import { BrandMark } from "./Icons";
 
 interface NavbarProps {
   route: AppRoute;
@@ -47,7 +48,8 @@ export function Navbar({
             handleNavClick("/radar");
           }}
         >
-          ClearTail
+          <BrandMark size={28} className="nav-brand-mark" />
+          <span>ClearTail</span>
         </a>
 
         <nav className="nav-desktop" aria-label="Primary navigation">
@@ -99,12 +101,12 @@ export function Navbar({
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
         >
           {mobileOpen ? (
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M18 6 6 18" />
               <path d="m6 6 12 12" />
             </svg>
           ) : (
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <line x1="4" x2="20" y1="12" y2="12" />
               <line x1="4" x2="20" y1="6" y2="6" />
               <line x1="4" x2="20" y1="18" y2="18" />
@@ -147,7 +149,7 @@ export function Navbar({
                 </button>
               ))}
             </div>
-            <button type="button" className="conn-pill" onClick={onToggleApiTarget}>
+            <button type="button" className={`conn-pill ${usingLiveApi ? "live" : ""}`} onClick={onToggleApiTarget}>
               <span className={`conn-dot ${health?.live_endpoint ? "on" : ""}`} />
               <span>{usingLiveApi ? "Live Server" : "Sample Mode"}</span>
             </button>

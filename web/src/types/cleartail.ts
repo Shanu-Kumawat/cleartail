@@ -37,6 +37,13 @@ export interface CascadeHop {
   turnaround_slack_absorbed_min?: number;
   propagated_delay_min: number;
   metar_age_min: number;
+  runway_wait_min?: number;
+  backlog_aircraft?: number;
+  effective_capacity_per_hr?: number;
+  demand_per_hr?: number;
+  operational_visibility_m?: number;
+  visibility_source?: string;
+  assessment_source?: string;
 }
 
 export interface AlternativeFlight {
@@ -49,6 +56,7 @@ export interface AlternativeFlight {
   cedar_decision: "ALLOW" | "DENY";
   cedar_policy_id: string;
   cedar_reason: string;
+  cedar_audit_written?: boolean;
 }
 
 export interface CascadeResponse {
@@ -62,6 +70,7 @@ export interface CascadeResponse {
   projected_delay_min: number;
   projected_delay_range_min: [number, number];
   recommendation: string;
+  assessment_source?: string;
   fog_lift_eta_ist: string | null;
   hops: CascadeHop[];
   alternatives: AlternativeFlight[];

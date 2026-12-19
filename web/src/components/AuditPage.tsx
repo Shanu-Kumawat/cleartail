@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AuditSummaryResponse } from "../types/cleartail";
+import { RefreshIcon, ShieldAlertIcon, ShieldCheckIcon } from "./Icons";
 
 interface AuditPageProps {
   auditSummary: AuditSummaryResponse;
@@ -18,54 +19,68 @@ export function AuditPage({
     (r) => decisionFilter === "ALL" || r.decision === decisionFilter
   );
 
+  const allowCount = auditSummary.metrics.cedar_allow_count;
+  const denyCount = auditSummary.metrics.cedar_deny_count;
+  const totalDecisions = Math.max(1, allowCount + denyCount);
+  const allowPct = Math.round((allowCount / totalDecisions) * 100);
+
   return (
     <div className="page-stack">
       <div className="page-header">
         <div>
-          <h1>Cedar Policy Audit Ledger &amp; AWS Unit Economics</h1>
+          <h1>Cedar Policy Audit Ledger &amp; AWS Metrics</h1>
           <p className="muted-sm">
-            GET <code>/v1/audit</code> · Immutable DynamoDB audit trail (<code>AUDIT#GLOBAL</code>)
-            plus CloudWatch EMF latency &amp; per-flight cost metrics.
+            Immutable DynamoDB audit trail (<code className="mono">AUDIT#GLOBAL</code>) enforced by
+            Amazon Verified Permissions alongside CloudWatch latency and per-flight unit cost.
           </p>
         </div>
         <div className="header-actions">
-          <span className="tag">{auditFromLiveApi ? "DYNAMODB LIVE" : auditSummary.metrics.source}</span>
+          <span className="tag mono">
+            {auditFromLiveApi ? "DYNAMODB LIVE" : auditSummary.metrics.source}
+          </span>
           <button type="button" className="btn-secondary" onClick={onRefreshAudit}>
-            Refresh Audit
+            <RefreshIcon size={15} />
+            <span>Refresh Audit</span>
           </button>
         </div>
       </div>
 
       <div className="kpi-strip">
         <div className="kpi-card">
-          <span className="kpi-label">workflow-api Latency (p50 / p95)</span>
-          <strong className="kpi-val">
+          <span className="kpi-label">workflow-api (p50 / p95)</span>
+          <strong className="kpi-val mono">
             {auditSummary.metrics.workflow_p50_ms}ms / {auditSummary.metrics.workflow_p95_ms}ms
           </strong>
         </div>
         <div className="kpi-card">
-          <span className="kpi-label">cascade-api Latency (p50)</span>
-          <strong className="kpi-val">{auditSummary.metrics.cascade_p50_ms}ms</strong>
+          <span className="kpi-label">cascade-api (p50)</span>
+          <strong className="kpi-val mono">{auditSummary.metrics.cascade_p50_ms}ms</strong>
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Cedar ALLOW / DENY</span>
-          <strong className="kpi-val">
-            <span className="text-allow">{auditSummary.metrics.cedar_allow_count} ALLOW</span> ·{" "}
-            <span className="text-deny">{auditSummary.metrics.cedar_deny_count} DENY</span>
+          <strong className="kpi-val mono">
+            <span className="text-allow">{allowCount} ALLOW</span> ·{" "}
+            <span className="text-deny">{denyCount} DENY</span>
           </strong>
+          <div className="ratio-bar" aria-hidden="true">
+            <span className="ratio-allow" style={{ width: `${allowPct}%` }} />
+          </div>
         </div>
         <div className="kpi-card success">
           <span className="kpi-label">Unit Cost / Tracked Flight</span>
-          <strong className="kpi-val">
-            ₹{auditSummary.metrics.cost_first_voice_inr.toFixed(2)} (cached ₹
-            {auditSummary.metrics.cost_cached_voice_inr.toFixed(2)})
+          <strong className="kpi-val mono">
+            ₹{auditSummary.metrics.cost_first_voice_inr.toFixed(2)}{" "}
+            <span className="muted-xs">(cached ₹{auditSummary.metrics.cost_cached_voice_inr.toFixed(2)})</span>
           </strong>
         </div>
       </div>
 
       <div className="panel-card">
-        <div className="panel-head-row" style={{ marginBottom: 12 }}>
-          <h3>DynamoDB Policy Decision Log ({records.length})</h3>
+        <div className="panel-head-row" style={{ marginBottom: 14 }}>
+          <div>
+            <h3>DynamoDB Policy Decision Log ({records.length})</h3>
+            <p className="muted-xs">Every recommendation and family alert is logged before side effects run.</p>
+          </div>
           <div className="filter-bar">
             {(["ALL", "ALLOW", "DENY"] as const).map((f) => (
               <button
@@ -99,16 +114,17 @@ export function AuditPage({
                   <td className="mono">{rec.audit_id}</td>
                   <td className="mono">{rec.action}</td>
                   <td>
-                    <strong>{rec.resource}</strong>
+                    <strong className="mono">{rec.resource}</strong>
                   </td>
                   <td>
-                    <span className={`status-pill ${rec.decision === "DENY" ? "deny" : "allow"}`}>
-                      {rec.decision}
+                    <span className={`cedar-verdict-pill ${rec.decision === "DENY" ? "deny" : "allow"}`}>
+                      {rec.decision === "DENY" ? <ShieldAlertIcon size={12} /> : <ShieldCheckIcon size={12} />}
+                      <span>{rec.decision}</span>
                     </span>
                   </td>
                   <td className="mono">{rec.policy_id}</td>
                   <td className="muted-sm">{rec.reason}</td>
-                  <td className="muted-xs">{new Date(rec.created_at).toLocaleString()}</td>
+                  <td className="muted-xs mono">{new Date(rec.created_at).toLocaleString()}</td>
                 </tr>
               ))}
             </tbody>

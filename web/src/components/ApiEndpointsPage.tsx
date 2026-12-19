@@ -6,6 +6,7 @@ import {
   probeEndpoint,
 } from "../api/cleartailClient";
 import type { EndpointProbeResult, EndpointSpec } from "../types/cleartail";
+import { CheckIcon, CopyIcon } from "./Icons";
 
 interface ApiEndpointsPageProps {
   activeHoldId?: string;
@@ -21,6 +22,7 @@ export function ApiEndpointsPage({
   const [results, setResults] = useState<Record<string, EndpointProbeResult>>({});
   const [runningId, setRunningId] = useState<string | null>(null);
   const [runningAll, setRunningAll] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const runOne = async (spec: EndpointSpec) => {
     setRunningId(spec.id);
@@ -49,14 +51,22 @@ export function ApiEndpointsPage({
     }
   };
 
+  const handleCopyJson = (id: string, payload: unknown) => {
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
+    }
+  };
+
   return (
     <div className="page-stack">
       <div className="page-header">
         <div>
-          <h1>OpenAPI 3.1.0 Routes &amp; Live Endpoint Explorer</h1>
+          <h1>OpenAPI 3.1.0 Live Endpoint Explorer</h1>
           <p className="muted-sm">
-            Test all 10 routes from <code>contracts/openapi.yaml</code> directly from the browser.
-            Active Base URL: <code>{getApiBase() || "LOCAL MOCK MODE (empty)"}</code>
+            Test all 10 routes from <code className="mono">contracts/openapi.yaml</code> directly
+            against <code className="mono">{getApiBase() || "LOCAL MOCK MODE"}</code>.
           </p>
         </div>
         <div className="header-actions">
@@ -69,7 +79,7 @@ export function ApiEndpointsPage({
             onClick={pingAllSafeGets}
             disabled={runningAll}
           >
-            {runningAll ? "Pinging..." : "Ping All GET Endpoints"}
+            {runningAll ? "Pinging..." : "Ping All GET Routes"}
           </button>
         </div>
       </div>
@@ -83,7 +93,7 @@ export function ApiEndpointsPage({
               <div className="endpoint-head">
                 <div className="endpoint-title">
                   <span className={`method-badge ${spec.method.toLowerCase()}`}>{spec.method}</span>
-                  <code className="endpoint-path">{resolvedPath}</code>
+                  <code className="endpoint-path mono">{resolvedPath}</code>
                 </div>
                 <button
                   type="button"
@@ -97,18 +107,41 @@ export function ApiEndpointsPage({
 
               <div className="muted-sm">{spec.summary}</div>
               <div className="endpoint-meta">
-                <span>Service: <b>{spec.owner}</b></span>
+                <span>
+                  Service: <b>{spec.owner}</b>
+                </span>
                 {res && (
-                  <span className={`status-pill ${res.modeLabel === "LIVE_IMPLEMENTED" ? "allow" : res.modeLabel === "ERROR" ? "deny" : "warn"}`}>
+                  <span
+                    className={`status-pill ${
+                      res.modeLabel === "LIVE_IMPLEMENTED"
+                        ? "allow"
+                        : res.modeLabel === "ERROR"
+                          ? "deny"
+                          : "warn"
+                    }`}
+                  >
                     {res.modeLabel} · HTTP {res.httpStatus ?? "ERR"} · {res.latencyMs}ms
                   </span>
                 )}
               </div>
 
               {res && (
-                <pre className="json-output">
-                  {JSON.stringify(res.payload, null, 2)}
-                </pre>
+                <div className="json-terminal">
+                  <div className="json-terminal-head">
+                    <span className="mono">RESPONSE PAYLOAD</span>
+                    <button
+                      type="button"
+                      className="btn-copy-dark"
+                      onClick={() => handleCopyJson(spec.id, res.payload)}
+                    >
+                      {copiedId === spec.id ? <CheckIcon size={12} /> : <CopyIcon size={12} />}
+                      <span>{copiedId === spec.id ? "Copied" : "Copy JSON"}</span>
+                    </button>
+                  </div>
+                  <pre className="json-output mono">
+                    {JSON.stringify(res.payload, null, 2)}
+                  </pre>
+                </div>
               )}
             </div>
           );

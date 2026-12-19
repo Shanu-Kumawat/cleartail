@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ct-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E2B3A" />
+      <stop offset="100%" stop-color="#101822" />
+    </linearGradient>
+    <linearGradient id="ct-fin" x1="20" y1="12" x2="46" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#CBD5E1" />
+    </linearGradient>
+    <linearGradient id="ct-mist" x1="10" y1="45" x2="54" y2="45" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#94A3B8" stop-opacity="0.18" />
+      <stop offset="50%" stop-color="#F8FAFC" stop-opacity="0.92" />
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.18" />
+    </linearGradient>
+    <radialGradient id="ct-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="65%" stop-color="#F59E0B" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#F59E0B" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#ct-bg)" />
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.75" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1.5" />
+  <circle cx="43" cy="37" r="7.5" fill="url(#ct-glow)" />
+  <path d="M18 41L36.5 14.5C37.6 12.9 39.8 12.6 41.3 13.7L44.2 15.8C45.3 16.6 45.8 18 45.4 19.3L39.6 41H18Z" fill="url(#ct-fin)" />
+  <path d="M29 41L39.8 22.8L37.4 41H29Z" fill="#0F172A" fill-opacity="0.22" />
+  <path d="M11 45.5H53" stroke="url(#ct-mist)" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M17 51H47" stroke="#94A3B8" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round" />
+</svg>
