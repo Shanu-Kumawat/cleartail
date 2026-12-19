@@ -72,7 +72,7 @@ export function CascadeRadarTab({
 
           <p className="verdict-copy">
             {isHold
-              ? `The airport screen still says "On Time", but the plane for your trip is stuck in heavy morning fog in ${hop1?.city}. Fog should start clearing around ${cascade.fog_lift_eta_ist ?? "10:45 AM"}.`
+              ? `The airport screen still says "On Time", but the plane for your trip is stuck in heavy morning fog in ${hop1?.city}. Fog should start clearing around ${cascade.fog_lift_eta_ist ?? "11:30 AM"}.`
               : `We checked every stop your airplane makes before your flight. Weather is clear everywhere, so you can head to the airport normally.`}
           </p>
         </div>

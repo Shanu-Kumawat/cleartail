@@ -15,105 +15,100 @@ export function AuditPage({
   const [decisionFilter, setDecisionFilter] = useState<"ALL" | "ALLOW" | "DENY">("ALL");
 
   const records = auditSummary.records.filter(
-    (r) => decisionFilter === "ALL" || r.decision === decisionFilter
+    (record) => decisionFilter === "ALL" || record.decision === decisionFilter
   );
 
   return (
-    <div className="page-stack">
+    <div className="page-stack audit-page">
       <div className="page-header">
         <div>
-          <h1>Cedar Policy Audit Ledger &amp; AWS Unit Economics</h1>
+          <h1>cedar audit ledger</h1>
           <p className="muted-sm">
-            GET <code>/v1/audit</code> · Immutable DynamoDB audit trail (<code>AUDIT#GLOBAL</code>)
-            plus CloudWatch EMF latency &amp; per-flight cost metrics.
+            immutable policy decisions, workflow latency, and per-flight voice cost. every allow
+            and deny is attributable to a cedar policy.
           </p>
         </div>
         <div className="header-actions">
-          <span className="tag">{auditFromLiveApi ? "DYNAMODB LIVE" : auditSummary.metrics.source}</span>
+          <span className="tag">{auditFromLiveApi ? "dynamodb live" : auditSummary.metrics.source}</span>
           <button type="button" className="btn-secondary" onClick={onRefreshAudit}>
-            Refresh Audit
+            refresh audit
           </button>
         </div>
       </div>
 
-      <div className="kpi-strip">
-        <div className="kpi-card">
-          <span className="kpi-label">workflow-api Latency (p50 / p95)</span>
-          <strong className="kpi-val">
-            {auditSummary.metrics.workflow_p50_ms}ms / {auditSummary.metrics.workflow_p95_ms}ms
+      <div className="metric-ledger" aria-label="audit service metrics">
+        <div>
+          <span>workflow p50 / p95</span>
+          <strong>{auditSummary.metrics.workflow_p50_ms}ms / {auditSummary.metrics.workflow_p95_ms}ms</strong>
+        </div>
+        <div>
+          <span>cascade p50</span>
+          <strong>{auditSummary.metrics.cascade_p50_ms}ms</strong>
+        </div>
+        <div>
+          <span>cedar allow / deny</span>
+          <strong>
+            <span className="text-allow">{auditSummary.metrics.cedar_allow_count}</span>
+            {" / "}
+            <span className="text-deny">{auditSummary.metrics.cedar_deny_count}</span>
           </strong>
         </div>
-        <div className="kpi-card">
-          <span className="kpi-label">cascade-api Latency (p50)</span>
-          <strong className="kpi-val">{auditSummary.metrics.cascade_p50_ms}ms</strong>
-        </div>
-        <div className="kpi-card">
-          <span className="kpi-label">Cedar ALLOW / DENY</span>
-          <strong className="kpi-val">
-            <span className="text-allow">{auditSummary.metrics.cedar_allow_count} ALLOW</span> ·{" "}
-            <span className="text-deny">{auditSummary.metrics.cedar_deny_count} DENY</span>
-          </strong>
-        </div>
-        <div className="kpi-card success">
-          <span className="kpi-label">Unit Cost / Tracked Flight</span>
-          <strong className="kpi-val">
-            ₹{auditSummary.metrics.cost_first_voice_inr.toFixed(2)} (cached ₹
-            {auditSummary.metrics.cost_cached_voice_inr.toFixed(2)})
+        <div>
+          <span>voice cost / flight</span>
+          <strong>
+            ₹{auditSummary.metrics.cost_first_voice_inr.toFixed(2)}
+            <small> cached ₹{auditSummary.metrics.cost_cached_voice_inr.toFixed(2)}</small>
           </strong>
         </div>
       </div>
 
-      <div className="panel-card">
-        <div className="panel-head-row" style={{ marginBottom: 12 }}>
-          <h3>DynamoDB Policy Decision Log ({records.length})</h3>
-          <div className="filter-bar">
-            {(["ALL", "ALLOW", "DENY"] as const).map((f) => (
-              <button
-                key={f}
-                type="button"
-                className={decisionFilter === f ? "chip-filter active" : "chip-filter"}
-                onClick={() => setDecisionFilter(f)}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
+      <div className="ledger-toolbar">
+        <span className="muted-xs">{records.length} policy decision records</span>
+        <div className="filter-bar">
+          {(["ALL", "ALLOW", "DENY"] as const).map((filter) => (
+            <button
+              key={filter}
+              type="button"
+              className={decisionFilter === filter ? "chip-filter active" : "chip-filter"}
+              onClick={() => setDecisionFilter(filter)}
+            >
+              {filter.toLowerCase()}
+            </button>
+          ))}
         </div>
+      </div>
 
-        <div className="table-scroll">
-          <table className="ops-table">
-            <thead>
-              <tr>
-                <th>Audit ID</th>
-                <th>Action</th>
-                <th>Resource</th>
-                <th>Decision</th>
-                <th>Policy ID</th>
-                <th>Reason</th>
-                <th>Timestamp</th>
+      <div className="table-scroll audit-ledger-scroll">
+        <table className="ops-table audit-ledger">
+          <thead>
+            <tr>
+              <th>audit id</th>
+              <th>action</th>
+              <th>resource</th>
+              <th>decision</th>
+              <th>policy</th>
+              <th>reason</th>
+              <th>timestamp</th>
+            </tr>
+          </thead>
+          <tbody>
+            {records.map((record, index) => (
+              <tr key={`${record.audit_id}-${index}`}>
+                <td className="mono">{record.audit_id}</td>
+                <td className="mono">{record.action}</td>
+                <td><strong>{record.resource}</strong></td>
+                <td>
+                  <span className={`status-pill ${record.decision === "DENY" ? "deny" : "allow"}`}>
+                    {record.decision}
+                  </span>
+                </td>
+                <td className="mono">{record.policy_id}</td>
+                <td className="muted-sm">{record.reason}</td>
+                <td className="muted-xs">{new Date(record.created_at).toLocaleString()}</td>
               </tr>
-            </thead>
-            <tbody>
-              {records.map((rec, i) => (
-                <tr key={`${rec.audit_id}-${i}`}>
-                  <td className="mono">{rec.audit_id}</td>
-                  <td className="mono">{rec.action}</td>
-                  <td>
-                    <strong>{rec.resource}</strong>
-                  </td>
-                  <td>
-                    <span className={`status-pill ${rec.decision === "DENY" ? "deny" : "allow"}`}>
-                      {rec.decision}
-                    </span>
-                  </td>
-                  <td className="mono">{rec.policy_id}</td>
-                  <td className="muted-sm">{rec.reason}</td>
-                  <td className="muted-xs">{new Date(rec.created_at).toLocaleString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

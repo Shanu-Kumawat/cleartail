@@ -18,6 +18,9 @@ jobs:
         run: |
           uv sync --dev
           uv run pytest
+      - name: Run live ingest tests
+        run: |
+          uv run --with pytest pytest lambdas/metar_ingest/tests/
       - name: Run Cedar policy, cascade_api, polly_voice & workflow_api tests
         run: |
           uv run --with pytest --with "cedarpy==4.12.2" pytest policies/tests/ lambdas/cascade_api/tests/ lambdas/polly_voice/tests/
@@ -53,4 +56,5 @@ jobs:
       - working-directory: web
         run: |
           npm ci
+          npm test
           npm run build

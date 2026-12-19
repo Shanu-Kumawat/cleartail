@@ -459,7 +459,7 @@ export const OPENAPI_ENDPOINTS: EndpointSpec[] = [
     owner: "Person 2 (workflow_api)",
     summary: "Release Gate 1 (WaitForWheelUp) waitForTaskToken",
     sampleBody: {
-      projected_delay_min: 135,
+      projected_delay_min: 136,
       rvr_m: 125,
       telemetry_source: "REPLAY_ARCHIVE",
     },
@@ -487,7 +487,7 @@ export const OPENAPI_ENDPOINTS: EndpointSpec[] = [
     method: "POST",
     path: "/v1/copilot",
     owner: "Person 3 (cascade_api)",
-    summary: "Ask the Strands Co-Pilot in English or Hindi (with Cedar check)",
+    summary: "Ask the verified travel copilot in English or Hindi (with Cedar check)",
     sampleBody: {
       query: "Why is 6E-214 delayed if Bangalore is sunny?",
       lang: "en",

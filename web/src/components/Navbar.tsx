@@ -12,12 +12,12 @@ interface NavbarProps {
 }
 
 const NAV_ITEMS: Array<{ route: AppRoute; label: string }> = [
-  { route: "/radar", label: "Flight Check" },
-  { route: "/airports", label: "City Weather" },
-  { route: "/gatehold", label: "Flight Alerts" },
-  { route: "/copilot", label: "Ask Helper" },
-  { route: "/audit", label: "Safety Log" },
-  { route: "/endpoints", label: "API" },
+  { route: "/radar", label: "world" },
+  { route: "/airports", label: "airports" },
+  { route: "/gatehold", label: "hold" },
+  { route: "/copilot", label: "copilot" },
+  { route: "/audit", label: "audit" },
+  { route: "/endpoints", label: "api" },
 ];
 
 export function Navbar({
@@ -47,7 +47,7 @@ export function Navbar({
             handleNavClick("/radar");
           }}
         >
-          ClearTail
+          cleartail
         </a>
 
         <nav className="nav-desktop" aria-label="Primary navigation">
@@ -73,9 +73,10 @@ export function Navbar({
                 key={m}
                 type="button"
                 className={`mode-pill-btn ${mode === m ? "active" : ""}`}
+                aria-pressed={mode === m}
                 onClick={() => onModeChange(m)}
               >
-                {m === "delhi_meltdown" ? "Fog Day" : m === "live" ? "Live" : "Clear Day"}
+                {m === "delhi_meltdown" ? "fog day" : m === "live" ? "live" : "clear day"}
               </button>
             ))}
           </div>
@@ -83,11 +84,12 @@ export function Navbar({
           <button
             type="button"
             className={`conn-pill ${usingLiveApi ? "live" : ""}`}
+            aria-pressed={usingLiveApi}
             onClick={onToggleApiTarget}
             title="Switch between Live AWS Backend and Offline Sample Data"
           >
             <span className={`conn-dot ${health?.live_endpoint ? "on" : ""}`} />
-            <span>{usingLiveApi ? "Live Server" : "Sample Mode"}</span>
+            <span>{usingLiveApi ? "live aws" : "sample mode"}</span>
           </button>
         </div>
 
@@ -143,13 +145,13 @@ export function Navbar({
                     setMobileOpen(false);
                   }}
                 >
-                  {m === "delhi_meltdown" ? "Fog Day" : m === "live" ? "Live" : "Clear Day"}
+                  {m === "delhi_meltdown" ? "fog day" : m === "live" ? "live" : "clear day"}
                 </button>
               ))}
             </div>
-            <button type="button" className="conn-pill" onClick={onToggleApiTarget}>
+            <button type="button" className="conn-pill" aria-pressed={usingLiveApi} onClick={onToggleApiTarget}>
               <span className={`conn-dot ${health?.live_endpoint ? "on" : ""}`} />
-              <span>{usingLiveApi ? "Live Server" : "Sample Mode"}</span>
+              <span>{usingLiveApi ? "live aws" : "sample mode"}</span>
             </button>
           </div>
         </div>

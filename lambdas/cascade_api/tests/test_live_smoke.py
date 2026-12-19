@@ -379,6 +379,49 @@ def test_run_smoke_calls_routes_and_retries_audit_until_rows_appear() -> None:
     assert voice_calls[0][0] == "POST"
 
 
+def test_run_smoke_voice_payloads_use_cascade_delay() -> None:
+    voice_payloads: list[dict[str, Any]] = []
+    cascade = _cascade_body()
+    cascade["projected_delay_min"] = 136
+
+    def fake_http(method: str, url: str, payload: Any, timeout: float):
+        if url.endswith("/v1/health"):
+            return 200, _health_body(), ""
+        if "/v1/airports" in url:
+            return 200, _airports_body(), ""
+        if "/v1/cascade" in url:
+            return 200, cascade, ""
+        if "/v1/audit" in url:
+            return 200, _audit_body(), ""
+        if url.endswith("/v1/voice"):
+            voice_payloads.append(copy.deepcopy(payload))
+            if payload.get("notify_family"):
+                body = _voice_body(cache_hit=True)
+                body["family_alert"] = {
+                    "requested": True,
+                    "sent": True,
+                    "decision": "ALLOW",
+                    "policy_id": "permit-consented-notify",
+                    "audit_written": True,
+                    "message_id": "msg-1",
+                }
+                return 200, body, ""
+            return 200, _voice_body(cache_hit=len(voice_payloads) == 2), ""
+        raise AssertionError(f"unexpected request: {url}")
+
+    results = live_smoke.run_smoke(
+        "https://api.test",
+        http_fn=fake_http,
+        skip_copilot=True,
+        family_alert=True,
+    )
+
+    assert all(r.status != live_smoke.FAIL for r in results)
+    assert len(voice_payloads) == 3
+    assert all("136 minutes" in payload["text"] for payload in voice_payloads)
+    assert voice_payloads[-1]["projected_delay_min"] == 136
+
+
 def test_run_smoke_skip_flags_and_family_alert() -> None:
     calls: list[str] = []
 

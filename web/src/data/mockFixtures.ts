@@ -1,5 +1,6 @@
 import clearMorningReplay from "../../../contracts/fixtures/clear_morning_replay.json";
 import delhiMeltdownReplay from "../../../contracts/fixtures/delhi_meltdown_replay.json";
+import observedRotationsFixture from "../../../contracts/fixtures/observed_rotations.json";
 import sampleCascade from "../../../contracts/fixtures/sample_cascade.json";
 import type {
   AirportStatus,
@@ -21,6 +22,29 @@ const SAMPLE_CASCADE_FIXTURE: CascadeResponse = {
     sampleCascade.projected_delay_range_min[1] ?? 0,
   ],
 };
+
+interface ObservedRotationBake {
+  flight: string;
+  route: string;
+  tail_reg: string;
+  mode: string;
+  provenance: { weather: string; rotation: string };
+  observed_callsigns: string[];
+  leg_callsigns: Array<string | null>;
+  observed_not_scheduled: boolean;
+  airline_board_status: string;
+  cleartail_status: string;
+  projected_delay_min: number;
+  projected_delay_range_min: [number, number];
+  recommendation: string;
+  assessment_source?: string;
+  fog_lift_eta_ist: string | null;
+  hops: Array<Record<string, unknown>>;
+}
+
+const OBSERVED_ROTATIONS = new Map<string, ObservedRotationBake>(
+  (observedRotationsFixture.rotations as unknown as ObservedRotationBake[]).map((entry) => [entry.flight, entry])
+);
 
 export interface FlightOption {
   flight: string;
@@ -74,6 +98,25 @@ export const CURATED_FLIGHTS: FlightOption[] = [
     ],
   },
 ];
+
+// real tails reconstructed from the adsb.lol dec 19 2025 archive — observed
+// movement, not published-schedule models. labels stay honest in the pickers.
+for (const bake of observedRotationsFixture.rotations as unknown as ObservedRotationBake[]) {
+  const primaryCallsign = bake.observed_callsigns[0] ?? null;
+  CURATED_FLIGHTS.push({
+    flight: bake.flight,
+    label: `${bake.flight} · real tail ${primaryCallsign ? `(${primaryCallsign}) ` : ""}· ${bake.route}`,
+    route: bake.route,
+    tail_reg: bake.tail_reg,
+    upstream_airport: (bake.hops[0]?.airport as string) ?? "VIDP",
+    hops: bake.hops.map((hop) => ({
+      airport: hop.airport as string,
+      city: (hop.city as string) ?? (hop.airport as string),
+      scheduled_ist: hop.scheduled_ist as string,
+      slack_min: 0,
+    })),
+  });
+}
 
 const BASE_11_AIRPORTS: Array<{
   icao: string;
@@ -249,7 +292,16 @@ export function buildMockCascade(flight: string, mode: DemoMode): CascadeRespons
   if (flight === "6E-214" && mode === "delhi_meltdown") {
     return {
       ...(SAMPLE_CASCADE_FIXTURE),
-      data_source_label: "REPLAY_ARCHIVE (contracts/fixtures/sample_cascade.json)",
+      data_source_label: "REPLAY_ARCHIVE; tail rotation PUBLISHED_ROTATION_MODEL",
+    };
+  }
+
+  const observed = OBSERVED_ROTATIONS.get(flight);
+  if (observed && mode === "delhi_meltdown") {
+    return {
+      ...(observed as unknown as CascadeResponse),
+      alternatives: SAMPLE_CASCADE_FIXTURE.alternatives,
+      data_source_label: "REPLAY_ARCHIVE; tail rotation ADSB_LOL_ARCHIVE_RECONSTRUCTION",
     };
   }
 
@@ -439,7 +491,7 @@ export function buildDeterministicCopilotReply(
   }
 
   return {
-    text: `Although the local board says ${cascade.airline_board_status}, aircraft ${cascade.tail_reg} originates in ${hop1.city} (${hop1.airport}) under ${hop1.rvr_m}m CAT-III LVP (${hop1.runway_rate_per_hr ?? 15} arr/hr). Total propagated delay for ${cascade.flight} is +${cascade.projected_delay_min} min (${cascade.recommendation}, fog lift ~${cascade.fog_lift_eta_ist ?? "10:45 IST"}).`,
+    text: `Although the local board says ${cascade.airline_board_status}, aircraft ${cascade.tail_reg} originates in ${hop1.city} (${hop1.airport}) under ${hop1.rvr_m}m CAT-III LVP (${hop1.runway_rate_per_hr ?? 15} arr/hr). Total propagated delay for ${cascade.flight} is +${cascade.projected_delay_min} min (${cascade.recommendation}, fog lift ~${cascade.fog_lift_eta_ist ?? "11:30 IST"}).`,
     verified_numbers: [
       `${hop1.rvr_m}m`,
       `+${cascade.projected_delay_min} min`,

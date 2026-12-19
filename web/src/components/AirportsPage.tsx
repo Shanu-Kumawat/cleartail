@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { formatVisibility } from "../globe/operationalFormat";
 import type { AirportStatus } from "../types/cleartail";
 
 interface AirportsPageProps {
@@ -14,99 +15,99 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh }: AirportsPageP
   const [showRawMetar, setShowRawMetar] = useState(false);
 
   const filtered = useMemo(() => {
-    if (filter === "FOGGY") return airports.filter((a) => a.lvp_active);
+    if (filter === "FOGGY") return airports.filter((airport) => airport.lvp_active);
     return airports;
   }, [airports, filter]);
 
-  const foggyCount = airports.filter((a) => a.lvp_active).length;
+  const foggyCount = airports.filter((airport) => airport.lvp_active).length;
 
   return (
-    <div className="page-stack">
+    <div className="page-stack airports-page">
       <div className="page-header">
         <div>
-          <h1>Indian Airport Fog &amp; Visibility</h1>
+          <h1>airport fog ledger</h1>
           <p className="muted-sm">
             {foggyCount > 0
-              ? `${foggyCount} out of ${airports.length} major airports currently have heavy winter fog.`
-              : `All ${airports.length} monitored airports currently have clear skies.`}
+              ? `${foggyCount} of ${airports.length} monitored airports are in low-visibility operations.`
+              : `all ${airports.length} monitored airports are visually clear.`}
           </p>
         </div>
         <div className="header-actions">
           <span className="tag">
-            {fromLiveApi && airports[0]?.source === "LIVE_NOAA"
-              ? "Live NOAA METAR"
-              : "Replay Archive"}
+            {fromLiveApi && airports[0]?.source === "LIVE_NOAA" ? "live noaa" : "replay archive"}
           </span>
           <button
             type="button"
             className="btn-secondary"
-            onClick={() => setShowRawMetar((v) => !v)}
+            onClick={() => setShowRawMetar((value) => !value)}
           >
-            {showRawMetar ? "Hide Aviation Codes" : "Show Raw METAR Codes"}
+            {showRawMetar ? "hide metar" : "show metar"}
           </button>
           <button type="button" className="btn-primary" onClick={onRefresh}>
-            Refresh
+            refresh
           </button>
         </div>
       </div>
 
-      <div className="filter-bar">
+      <div className="filter-bar" aria-label="airport visibility filter">
         <button
           type="button"
           className={filter === "ALL" ? "chip-filter active" : "chip-filter"}
           onClick={() => setFilter("ALL")}
         >
-          All Cities ({airports.length})
+          all airports ({airports.length})
         </button>
         <button
           type="button"
           className={filter === "FOGGY" ? "chip-filter active" : "chip-filter"}
           onClick={() => setFilter("FOGGY")}
         >
-          Foggy Only ({foggyCount})
+          lvp fog only ({foggyCount})
         </button>
       </div>
 
-      <div className="cities-grid">
-        {filtered.map((ap) => (
-          <div key={ap.icao} className={`panel-card city-card ${ap.lvp_active ? "fog" : "clear"}`}>
-            <div className="panel-head-row">
-              <div>
-                <h3 style={{ fontSize: 17 }}>{ap.city}</h3>
-                <span className="muted-xs">
-                  {ap.icao} · {ap.region}
-                </span>
-              </div>
-              <span className={`status-pill ${ap.lvp_active ? "deny" : "allow"}`}>
-                {ap.lvp_active ? "Heavy Fog" : "Clear Sky"}
-              </span>
-            </div>
-
-            <div className="city-stats">
-              <div>
-                <span className="muted-xs">Runway Visibility</span>
-                <strong>
-                  {ap.rvr_m >= 1000 ? `${(ap.rvr_m / 1000).toFixed(1)} km` : `${ap.rvr_m} meters`}
-                </strong>
-              </div>
-              <div>
-                <span className="muted-xs">Temperature</span>
-                <strong>{ap.temp_c}°C</strong>
-              </div>
-              <div>
-                <span className="muted-xs">Expected Clear</span>
-                <strong>{ap.fog_lift_ist ?? "Already Clear"}</strong>
-              </div>
-            </div>
-
-            {showRawMetar && (
-              <div className="metar-raw-block" style={{ marginTop: 10 }}>
-                <span className="muted-xs">RAW METAR ({ap.source})</span>
-                <code>{ap.raw_metar}</code>
-              </div>
-            )}
-          </div>
-        ))}
+      <div className="table-scroll airport-ledger-scroll">
+        <table className="ops-table airport-ledger">
+          <thead>
+            <tr>
+              <th>airport</th>
+              <th>visibility</th>
+              <th>temp</th>
+              <th>fog release</th>
+              <th>state</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((airport) => (
+              <Fragment key={airport.icao}>
+                <tr className={airport.lvp_active ? "ledger-row fog-row" : "ledger-row"}>
+                  <td>
+                    <div className="airport-cell">
+                      <strong>{airport.icao}</strong>
+                      <span>{airport.city} · {airport.region}</span>
+                    </div>
+                  </td>
+                  <td className="mono visibility-cell">{formatVisibility(airport.rvr_m)}</td>
+                  <td className="mono">{airport.temp_c}°c</td>
+                  <td className="mono">{airport.fog_lift_ist ?? "already clear"}</td>
+                  <td>
+                    <span className={`status-pill ${airport.lvp_active ? "deny" : "allow"}`}>
+                      {airport.lvp_active ? "lvp fog" : "clear"}
+                    </span>
+                  </td>
+                </tr>
+                {showRawMetar && (
+                  <tr className="metar-detail-row">
+                    <td colSpan={5}>
+                      <span>raw metar · {airport.source}</span>
+                      <code>{airport.raw_metar}</code>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );

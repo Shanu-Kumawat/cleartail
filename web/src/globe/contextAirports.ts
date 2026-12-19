@@ -1,0 +1,66 @@
+import type { GeoPoint } from "./aviationModel";
+
+export interface ContextAirport {
+  icao: string;
+  city: string;
+  position: GeoPoint;
+  runwayBearingDeg: number;
+}
+
+// Geographic context only. These airports do not carry weather, delay, or operational state.
+export const CONTEXT_AIRPORTS: ContextAirport[] = [
+  { icao: "VAAH", city: "Ahmedabad", position: { lat: 23.0772, lon: 72.6347 }, runwayBearingDeg: 50 },
+  { icao: "VAAU", city: "Aurangabad", position: { lat: 19.8629, lon: 75.3963 }, runwayBearingDeg: 90 },
+  { icao: "VABJ", city: "Bhuj", position: { lat: 23.2878, lon: 69.6702 }, runwayBearingDeg: 60 },
+  { icao: "VABM", city: "Belagavi", position: { lat: 15.8593, lon: 74.6183 }, runwayBearingDeg: 80 },
+  { icao: "VABO", city: "Vadodara", position: { lat: 22.3362, lon: 73.2263 }, runwayBearingDeg: 100 },
+  { icao: "VABP", city: "Bhopal", position: { lat: 23.2875, lon: 77.3374 }, runwayBearingDeg: 120 },
+  { icao: "VAHB", city: "Hubballi", position: { lat: 15.3611, lon: 75.0821 }, runwayBearingDeg: 80 },
+  { icao: "VAHS", city: "Rajkot", position: { lat: 22.3788, lon: 71.0394 }, runwayBearingDeg: 60 },
+  { icao: "VAID", city: "Indore", position: { lat: 22.7214, lon: 75.8005 }, runwayBearingDeg: 70 },
+  { icao: "VAJB", city: "Jabalpur", position: { lat: 23.1778, lon: 80.052 }, runwayBearingDeg: 80 },
+  { icao: "VAJM", city: "Jamnagar", position: { lat: 22.4655, lon: 70.0126 }, runwayBearingDeg: 70 },
+  { icao: "VAKJ", city: "Khajuraho", position: { lat: 24.8172, lon: 79.9186 }, runwayBearingDeg: 100 },
+  { icao: "VANP", city: "Nagpur", position: { lat: 21.0922, lon: 79.0472 }, runwayBearingDeg: 140 },
+  { icao: "VAOZ", city: "Nashik", position: { lat: 20.1191, lon: 73.9129 }, runwayBearingDeg: 90 },
+  { icao: "VARP", city: "Raipur", position: { lat: 21.1804, lon: 81.7388 }, runwayBearingDeg: 110 },
+  { icao: "VASD", city: "Shirdi", position: { lat: 19.6892, lon: 74.3737 }, runwayBearingDeg: 90 },
+  { icao: "VASU", city: "Surat", position: { lat: 21.1155, lon: 72.7433 }, runwayBearingDeg: 40 },
+  { icao: "VAUD", city: "Udaipur", position: { lat: 24.6177, lon: 73.8961 }, runwayBearingDeg: 80 },
+  { icao: "VEAT", city: "Agartala", position: { lat: 23.887, lon: 91.2404 }, runwayBearingDeg: 90 },
+  { icao: "VEBD", city: "Bagdogra", position: { lat: 26.6812, lon: 88.3286 }, runwayBearingDeg: 90 },
+  { icao: "VEBS", city: "Bhubaneswar", position: { lat: 20.251, lon: 85.8147 }, runwayBearingDeg: 140 },
+  { icao: "VEGK", city: "Gorakhpur", position: { lat: 26.7397, lon: 83.4497 }, runwayBearingDeg: 100 },
+  { icao: "VEGT", city: "Guwahati", position: { lat: 26.1067, lon: 91.5852 }, runwayBearingDeg: 60 },
+  { icao: "VEGY", city: "Gaya", position: { lat: 24.7443, lon: 84.9512 }, runwayBearingDeg: 100 },
+  { icao: "VEIM", city: "Imphal", position: { lat: 24.76, lon: 93.8967 }, runwayBearingDeg: 90 },
+  { icao: "VERC", city: "Ranchi", position: { lat: 23.3143, lon: 85.3217 }, runwayBearingDeg: 120 },
+  { icao: "VIAG", city: "Agra", position: { lat: 27.158, lon: 77.961 }, runwayBearingDeg: 100 },
+  { icao: "VIAL", city: "Prayagraj", position: { lat: 25.4401, lon: 81.7339 }, runwayBearingDeg: 100 },
+  { icao: "VIBR", city: "Kullu", position: { lat: 31.8767, lon: 77.1544 }, runwayBearingDeg: 150 },
+  { icao: "VICG", city: "Chandigarh", position: { lat: 30.6735, lon: 76.7885 }, runwayBearingDeg: 110 },
+  { icao: "VICX", city: "Kanpur", position: { lat: 26.4043, lon: 80.4101 }, runwayBearingDeg: 100 },
+  { icao: "VIDN", city: "Dehradun", position: { lat: 30.1892, lon: 78.1767 }, runwayBearingDeg: 80 },
+  { icao: "VIGG", city: "Kangra", position: { lat: 32.1649, lon: 76.263 }, runwayBearingDeg: 150 },
+  { icao: "VIGR", city: "Gwalior", position: { lat: 26.2933, lon: 78.2278 }, runwayBearingDeg: 90 },
+  { icao: "VIJO", city: "Jodhpur", position: { lat: 26.2511, lon: 73.0489 }, runwayBearingDeg: 100 },
+  { icao: "VIJR", city: "Jaisalmer", position: { lat: 26.8887, lon: 70.865 }, runwayBearingDeg: 90 },
+  { icao: "VIJU", city: "Jammu", position: { lat: 32.6888, lon: 74.8382 }, runwayBearingDeg: 120 },
+  { icao: "VILH", city: "Leh", position: { lat: 34.1359, lon: 77.5465 }, runwayBearingDeg: 80 },
+  { icao: "VISR", city: "Srinagar", position: { lat: 33.9871, lon: 74.7742 }, runwayBearingDeg: 130 },
+  { icao: "VOBZ", city: "Vijayawada", position: { lat: 16.53, lon: 80.8049 }, runwayBearingDeg: 80 },
+  { icao: "VOCB", city: "Coimbatore", position: { lat: 11.03, lon: 77.0434 }, runwayBearingDeg: 90 },
+  { icao: "VOCI", city: "Kochi", position: { lat: 10.151, lon: 76.4008 }, runwayBearingDeg: 90 },
+  { icao: "VOCL", city: "Kozhikode", position: { lat: 11.136, lon: 75.9552 }, runwayBearingDeg: 100 },
+  { icao: "VOGA", city: "North Goa", position: { lat: 15.7443, lon: 73.8606 }, runwayBearingDeg: 100 },
+  { icao: "VOKN", city: "Kannur", position: { lat: 11.9163, lon: 75.545 }, runwayBearingDeg: 90 },
+  { icao: "VOMD", city: "Madurai", position: { lat: 9.8345, lon: 78.0934 }, runwayBearingDeg: 90 },
+  { icao: "VOML", city: "Mangaluru", position: { lat: 12.9547, lon: 74.8868 }, runwayBearingDeg: 100 },
+  { icao: "VOMY", city: "Mysuru", position: { lat: 12.2298, lon: 76.6537 }, runwayBearingDeg: 80 },
+  { icao: "VOPC", city: "Puducherry", position: { lat: 11.968, lon: 79.812 }, runwayBearingDeg: 90 },
+  { icao: "VORY", city: "Rajahmundry", position: { lat: 17.1058, lon: 81.8132 }, runwayBearingDeg: 100 },
+  { icao: "VOTP", city: "Tirupati", position: { lat: 13.632, lon: 79.5399 }, runwayBearingDeg: 90 },
+  { icao: "VOTR", city: "Tiruchirappalli", position: { lat: 10.7629, lon: 78.7177 }, runwayBearingDeg: 90 },
+  { icao: "VOTV", city: "Thiruvananthapuram", position: { lat: 8.4819, lon: 76.92 }, runwayBearingDeg: 100 },
+  { icao: "VOVI", city: "Visakhapatnam", position: { lat: 17.9715, lon: 83.5036 }, runwayBearingDeg: 100 },
+];

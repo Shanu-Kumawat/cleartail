@@ -1,6 +1,5 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
-  DEPLOYED_AWS_API_URL,
   getApiBase,
   OPENAPI_ENDPOINTS,
   probeEndpoint,
@@ -25,8 +24,8 @@ export function ApiEndpointsPage({
   const runOne = async (spec: EndpointSpec) => {
     setRunningId(spec.id);
     try {
-      const res = await probeEndpoint(spec, activeHoldId);
-      setResults((prev) => ({ ...prev, [spec.id]: res }));
+      const result = await probeEndpoint(spec, activeHoldId);
+      setResults((previous) => ({ ...previous, [spec.id]: result }));
     } finally {
       setRunningId(null);
     }
@@ -36,12 +35,12 @@ export function ApiEndpointsPage({
     setRunningAll(true);
     try {
       const readSpecs = OPENAPI_ENDPOINTS.filter(
-        (s) => s.method === "GET" && (!s.path.includes("{holdId}") || Boolean(activeHoldId))
+        (spec) => spec.method === "GET" && (!spec.path.includes("{holdId}") || Boolean(activeHoldId))
       );
-      const list = await Promise.all(readSpecs.map((s) => probeEndpoint(s, activeHoldId)));
-      setResults((prev) => {
-        const next = { ...prev };
-        for (const r of list) next[r.id] = r;
+      const list = await Promise.all(readSpecs.map((spec) => probeEndpoint(spec, activeHoldId)));
+      setResults((previous) => {
+        const next = { ...previous };
+        for (const result of list) next[result.id] = result;
         return next;
       });
     } finally {
@@ -50,69 +49,91 @@ export function ApiEndpointsPage({
   };
 
   return (
-    <div className="page-stack">
+    <div className="page-stack endpoints-page">
       <div className="page-header">
         <div>
-          <h1>OpenAPI 3.1.0 Routes &amp; Live Endpoint Explorer</h1>
+          <h1>api route ledger</h1>
           <p className="muted-sm">
-            Test all 10 routes from <code>contracts/openapi.yaml</code> directly from the browser.
-            Active Base URL: <code>{getApiBase() || "LOCAL MOCK MODE (empty)"}</code>
+            probe the ten openapi routes without leaving the demo. active base:{" "}
+            <code>{getApiBase() || "local mock mode"}</code>
           </p>
         </div>
         <div className="header-actions">
           <button type="button" className="btn-secondary" onClick={onToggleApiTarget}>
-            {usingLiveApi ? "Switch to Local Mock" : `Connect AWS (${DEPLOYED_AWS_API_URL})`}
+            {usingLiveApi ? "use local mock" : `connect aws`}
           </button>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={pingAllSafeGets}
-            disabled={runningAll}
-          >
-            {runningAll ? "Pinging..." : "Ping All GET Endpoints"}
+          <button type="button" className="btn-primary" onClick={pingAllSafeGets} disabled={runningAll}>
+            {runningAll ? "pinging" : "ping safe reads"}
           </button>
         </div>
       </div>
 
-      <div className="endpoints-grid">
-        {OPENAPI_ENDPOINTS.map((spec) => {
-          const res = results[spec.id];
-          const resolvedPath = spec.path.replace("{holdId}", activeHoldId || "gh-demo");
-          return (
-            <div key={spec.id} className="panel-card endpoint-card">
-              <div className="endpoint-head">
-                <div className="endpoint-title">
-                  <span className={`method-badge ${spec.method.toLowerCase()}`}>{spec.method}</span>
-                  <code className="endpoint-path">{resolvedPath}</code>
-                </div>
-                <button
-                  type="button"
-                  className="btn-chip"
-                  disabled={runningId === spec.id}
-                  onClick={() => void runOne(spec)}
-                >
-                  {runningId === spec.id ? "Running..." : "Test Route"}
-                </button>
-              </div>
-
-              <div className="muted-sm">{spec.summary}</div>
-              <div className="endpoint-meta">
-                <span>Owner: <b>{spec.owner}</b></span>
-                {res && (
-                  <span className={`status-pill ${res.modeLabel === "LIVE_IMPLEMENTED" ? "allow" : res.modeLabel === "ERROR" ? "deny" : "warn"}`}>
-                    {res.modeLabel} · HTTP {res.httpStatus ?? "ERR"} · {res.latencyMs}ms
-                  </span>
-                )}
-              </div>
-
-              {res && (
-                <pre className="json-output">
-                  {JSON.stringify(res.payload, null, 2)}
-                </pre>
-              )}
-            </div>
-          );
-        })}
+      <div className="table-scroll endpoint-ledger-scroll">
+        <table className="ops-table endpoint-ledger">
+          <thead>
+            <tr>
+              <th>route</th>
+              <th>purpose</th>
+              <th>owner</th>
+              <th>state</th>
+              <th>probe</th>
+            </tr>
+          </thead>
+          <tbody>
+            {OPENAPI_ENDPOINTS.map((spec) => {
+              const result = results[spec.id];
+              const resolvedPath = spec.path.replace("{holdId}", activeHoldId || "gh-demo");
+              return (
+                <Fragment key={spec.id}>
+                  <tr>
+                    <td>
+                      <div className="endpoint-route-cell">
+                        <span className={`method-badge ${spec.method.toLowerCase()}`}>{spec.method}</span>
+                        <code>{resolvedPath}</code>
+                      </div>
+                    </td>
+                    <td className="muted-sm">{spec.summary}</td>
+                    <td className="mono endpoint-owner">{spec.owner}</td>
+                    <td>
+                      {result ? (
+                        <span
+                          className={`status-pill ${
+                            result.modeLabel === "LIVE_IMPLEMENTED"
+                              ? "allow"
+                              : result.modeLabel === "ERROR"
+                                ? "deny"
+                                : "warn"
+                          }`}
+                        >
+                          {result.modeLabel.toLowerCase()} · {result.httpStatus ?? "err"} · {result.latencyMs}ms
+                        </span>
+                      ) : (
+                        <span className="muted-xs">not probed</span>
+                      )}
+                    </td>
+                    <td>
+                      <button
+                        type="button"
+                        className="btn-chip"
+                        disabled={runningId === spec.id}
+                        onClick={() => void runOne(spec)}
+                      >
+                        {runningId === spec.id ? "running" : "test"}
+                      </button>
+                    </td>
+                  </tr>
+                  {result && (
+                    <tr className="endpoint-payload-row">
+                      <td colSpan={5}>
+                        <pre className="json-output">{JSON.stringify(result.payload, null, 2)}</pre>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

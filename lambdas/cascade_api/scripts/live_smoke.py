@@ -54,10 +54,14 @@ EXPECTED_CASCADE_POLICIES: dict[str, tuple[str, str]] = {
     "QP-1402": ("ALLOW", "permit-clean-rebook"),
 }
 
-VOICE_SMOKE_TEXT = (
-    "ClearTail smoke test: flight 6E-214 is delayed by 135 minutes due to fog "
-    "at Delhi."
-)
+DEFAULT_REPLAY_DELAY_MIN = 136
+
+
+def voice_smoke_text(delay_min: int) -> str:
+    return (
+        f"ClearTail smoke test: flight 6E-214 is delayed by {delay_min} minutes due to fog "
+        "at Delhi."
+    )
 
 
 @dataclass(frozen=True)
@@ -518,7 +522,13 @@ def run_smoke(
 
     simple_check("health", "GET", "/v1/health", lambda st, b: evaluate_health(st, b, expected_region=expected_region))
     simple_check("airports", "GET", "/v1/airports?mode=delhi_meltdown", evaluate_airports)
-    simple_check("cascade", "GET", "/v1/cascade?flight=6E-214&mode=delhi_meltdown", evaluate_cascade)
+    cascade_delay_min = DEFAULT_REPLAY_DELAY_MIN
+    cascade_outcome = request("cascade", "GET", "/v1/cascade?flight=6E-214&mode=delhi_meltdown")
+    if cascade_outcome is not None:
+        cascade_status, cascade_body = cascade_outcome
+        results.append(evaluate_cascade(cascade_status, cascade_body))
+        if isinstance(cascade_body, dict) and type(cascade_body.get("projected_delay_min")) is int:
+            cascade_delay_min = cascade_body["projected_delay_min"]
 
     audit_result = CheckResult("audit", FAIL, "not run")
     attempts = max(1, audit_retries)
@@ -551,7 +561,7 @@ def run_smoke(
 
     if not skip_voice:
         voice_payload = {
-            "text": VOICE_SMOKE_TEXT,
+            "text": voice_smoke_text(cascade_delay_min),
             "lang": "en-IN",
             "flight": "6E-214",
             "notify_family": False,
@@ -568,13 +578,13 @@ def run_smoke(
                 "POST",
                 "/v1/voice",
                 {
-                    "text": VOICE_SMOKE_TEXT,
+                    "text": voice_smoke_text(cascade_delay_min),
                     "lang": "en-IN",
                     "flight": "6E-214",
                     "notify_family": True,
                     "family_alert_consent": True,
                     "local_hour_ist": 12,
-                    "projected_delay_min": 135,
+                    "projected_delay_min": cascade_delay_min,
                     "hold_id": "live-smoke",
                 },
             )

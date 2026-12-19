@@ -11,10 +11,9 @@ import {
 import { AirportsPage } from "./components/AirportsPage";
 import { ApiEndpointsPage } from "./components/ApiEndpointsPage";
 import { AuditPage } from "./components/AuditPage";
-import { CascadeRadarTab } from "./components/CascadeRadarTab";
+import { AirfieldWorld } from "./components/AirfieldWorld";
 import { CopilotPage } from "./components/CopilotPage";
 import { GateHoldTab } from "./components/GateHoldTab";
-import { HeroSection } from "./components/HeroSection";
 import { Navbar } from "./components/Navbar";
 import {
   buildMockAirports,
@@ -140,13 +139,6 @@ export default function App() {
     setAutoGateHoldToken((n) => n + 1);
   };
 
-  const handleDiscoverRadar = () => {
-    const el = document.getElementById("radar-workspace");
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth" });
-    }
-  };
-
   return (
     <div className="app-shell">
       <Navbar
@@ -159,20 +151,9 @@ export default function App() {
         onToggleApiTarget={handleToggleApiTarget}
       />
 
-      {route === "/radar" && (
-        <HeroSection
-          cascade={cascade}
-          onDiscoverRadar={handleDiscoverRadar}
-          onStartWatch={handleOpenGateHold}
-        />
-      )}
-
-      <main
-        id="radar-workspace"
-        className={`workspace ${route !== "/radar" ? "workspace-subpage" : ""}`}
-      >
-        {route === "/radar" && (
-          <CascadeRadarTab
+      {route === "/radar" ? (
+        <main id="radar-workspace" className="world-main">
+          <AirfieldWorld
             flight={flight}
             onSelectFlight={setFlight}
             cascade={cascade}
@@ -181,8 +162,12 @@ export default function App() {
             onOpenGateHold={handleOpenGateHold}
             onNavigate={navigate}
           />
-        )}
-
+        </main>
+      ) : (
+      <main
+        id="radar-workspace"
+        className="workspace workspace-subpage"
+      >
         {route === "/airports" && (
           <AirportsPage
             airports={airports}
@@ -218,6 +203,7 @@ export default function App() {
           />
         )}
       </main>
+      )}
     </div>
   );
 }

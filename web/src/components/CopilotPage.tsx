@@ -15,8 +15,8 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
       id: "welcome",
       role: "assistant",
       lang: "en",
-      text: `Hi! Ask me why ${cascade.flight} is delayed or which alternative flight is safe to book (in English or हिन्दी).`,
-      provenance: "Verified with flight engine",
+      text: `ask why ${cascade.flight} is delayed, or which alternative is safe. answers are grounded in the deterministic cascade numbers.`,
+      provenance: "verified cascade facts",
       cedar_badge: "INFO",
     },
   ]);
@@ -25,27 +25,27 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
     const trimmed = promptText.trim();
     if (!trimmed || loading) return;
 
-    setMessages((prev) => [
-      ...prev,
+    setMessages((previous) => [
+      ...previous,
       { id: `u-${Date.now()}`, role: "user", lang, text: trimmed },
     ]);
     setInput("");
     setLoading(true);
     try {
       const reply = await askCopilot({ query: trimmed, lang, cascade });
-      setMessages((prev) => [...prev, reply]);
+      setMessages((previous) => [...previous, reply]);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="page-stack">
+    <div className="page-stack copilot-page">
       <div className="page-header">
         <div>
-          <h1>Travel Assistant (English &amp; हिन्दी)</h1>
+          <h1>verified travel copilot</h1>
           <p className="muted-sm">
-            Get clear answers grounded in real weather numbers, plus safe alternative flights.
+            english and हिन्दी answers. the model explains; the python engine owns every number.
           </p>
         </div>
         <div className="mode-switch">
@@ -54,20 +54,20 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
             className={lang === "en" ? "mode-btn active" : "mode-btn"}
             onClick={() => setLang("en")}
           >
-            English
+            english
           </button>
           <button
             type="button"
             className={lang === "hi" ? "mode-btn active" : "mode-btn"}
             onClick={() => setLang("hi")}
           >
-            हिन्दी (Hindi)
+            हिन्दी
           </button>
         </div>
       </div>
 
-      <div className="grid-12">
-        <div className="col-7 panel-card chat-panel">
+      <div className="copilot-layout">
+        <section className="copilot-console" aria-label="verified travel assistant">
           <div className="quick-prompts">
             <button
               type="button"
@@ -80,7 +80,7 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
                 )
               }
             >
-              {lang === "hi" ? "यह फ़्लाइट लेट क्यों है?" : "Why is my flight delayed?"}
+              why delayed
             </button>
             <button
               type="button"
@@ -93,112 +93,86 @@ export function CopilotPage({ cascade }: CopilotPageProps) {
                 )
               }
             >
-              {lang === "hi" ? "सुरक्षित विकल्प कौन सा है?" : "Which backup flight is safe?"}
+              safe alternative
             </button>
           </div>
 
-          <div className="chat-log tall">
-            {messages.map((m) => (
-              <div key={m.id} className={`chat-msg ${m.role}`}>
+          <div className="chat-log tall transcript-log">
+            {messages.map((message) => (
+              <article key={message.id} className={`chat-msg ${message.role}`}>
                 <div className="chat-meta">
-                  <strong>{m.role === "user" ? "You" : "ClearTail Assistant"}</strong>
-                  {m.provenance && <span className="tag subtle">{m.provenance}</span>}
+                  <strong>{message.role === "user" ? "you" : "cleartail"}</strong>
+                  {message.provenance && <span className="tag subtle">{message.provenance}</span>}
                 </div>
-                <div>{m.text}</div>
-                {m.verified_numbers && m.verified_numbers.length > 0 && (
+                <p>{message.text}</p>
+                {message.verified_numbers && message.verified_numbers.length > 0 && (
                   <div className="verified-row">
-                    Checked facts:{" "}
-                    {m.verified_numbers.map((n) => (
-                      <code key={n}>{n}</code>
+                    checked facts:
+                    {message.verified_numbers.map((number) => (
+                      <code key={number}>{number}</code>
                     ))}
                   </div>
                 )}
-              </div>
+              </article>
             ))}
           </div>
 
           <form
             className="chat-form"
-            onSubmit={(e) => {
-              e.preventDefault();
+            onSubmit={(event) => {
+              event.preventDefault();
               void sendPrompt(input);
             }}
           >
             <input
               type="text"
               value={input}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(event) => setInput(event.target.value)}
               placeholder={
                 lang === "hi"
-                  ? "हिन्दी या अंग्रेज़ी में अपना सवाल लिखें..."
-                  : "Ask about your delay or alternative flights..."
+                  ? "हिन्दी या अंग्रेज़ी में अपना सवाल लिखें"
+                  : "ask about the delay or safe alternatives"
               }
             />
             <button type="submit" className="btn-primary" disabled={loading || !input.trim()}>
-              {loading ? "Replying..." : "Send"}
+              {loading ? "replying" : "send"}
             </button>
           </form>
-        </div>
+        </section>
 
-        <div className="col-5 stack-col">
-          <div className="panel-card">
-            <h3>Alternative Flight Safety Check</h3>
-            <p className="muted-xs" style={{ marginTop: 4 }}>
-              We check where each backup airplane is coming from before recommending it.
-            </p>
-            <div className="alts" style={{ marginTop: 12 }}>
-              {cascade.alternatives.map((alt) => (
-                <div
-                  key={alt.flight}
-                  className={`alt-card ${alt.cedar_decision === "DENY" ? "deny" : "allow"}`}
-                >
-                  <div className="hop-head">
-                    <strong>
-                      {alt.flight} · {alt.departure_ist} IST
-                    </strong>
-                    <span className={`status-pill ${alt.cedar_decision === "DENY" ? "deny" : "allow"}`}>
-                      {alt.cedar_decision === "DENY" ? "Blocked (Fog)" : "Safe to Book"}
-                    </span>
-                  </div>
-                  <div className="hop-meta">
-                    Origin: <b>{alt.upstream_origin}</b> · Extra fare: +₹{alt.fare_delta_inr}
-                  </div>
-                  <div className="muted-sm">{alt.cedar_reason}</div>
+        <aside className="copilot-evidence" aria-label="alternative flight safety evidence">
+          <div className="evidence-heading">
+            <h2>alternatives ledger</h2>
+            <span className="muted-xs">origin weather checked before advice</span>
+          </div>
+          <div className="alternative-ledger">
+            {cascade.alternatives.map((alternative) => (
+              <div key={alternative.flight} className={`alternative-row ${alternative.cedar_decision === "DENY" ? "deny" : "allow"}`}>
+                <div className="alternative-main">
+                  <strong>{alternative.flight}</strong>
+                  <span>{alternative.departure_ist} IST · from {alternative.upstream_origin}</span>
                 </div>
-              ))}
-            </div>
+                <div className="alternative-fare">+₹{alternative.fare_delta_inr}</div>
+                <span className={`status-pill ${alternative.cedar_decision === "DENY" ? "deny" : "allow"}`}>
+                  {alternative.cedar_decision === "DENY" ? "blocked" : "safe"}
+                </span>
+                <p>{alternative.cedar_reason}</p>
+              </div>
+            ))}
           </div>
 
-          <details className="panel-card">
-            <summary className="details-summary">View 6 Automatic Safety Rules (Cedar)</summary>
-            <ul className="policy-list" style={{ marginTop: 10 }}>
-              <li>
-                <strong>1. No Foggy Backups</strong>
-                <span className="muted-xs">Never suggests a backup flight whose plane is coming from a foggy airport.</span>
-              </li>
-              <li>
-                <strong>2. Respects Budget</strong>
-                <span className="muted-xs">Blocks expensive switches above your price limit.</span>
-              </li>
-              <li>
-                <strong>3. You Stay in Control</strong>
-                <span className="muted-xs">Never rebooks your ticket without your explicit tap.</span>
-              </li>
-              <li>
-                <strong>4. Family Permission</strong>
-                <span className="muted-xs">Only alerts pickup contacts if you opt in.</span>
-              </li>
-              <li>
-                <strong>5. Quiet Hours</strong>
-                <span className="muted-xs">Won&apos;t wake family before 7 AM unless delay exceeds 2 hours.</span>
-              </li>
-              <li>
-                <strong>6. Fresh Weather Only</strong>
-                <span className="muted-xs">Refuses switch advice if weather data is older than 90 minutes.</span>
-              </li>
-            </ul>
+          <details className="cedar-rules-details">
+            <summary>cedar guardrails</summary>
+            <ol>
+              <li>never recommend a backup aircraft arriving from an lvp airport.</li>
+              <li>respect the traveler&apos;s fare ceiling.</li>
+              <li>never rebook without an explicit human choice.</li>
+              <li>only alert pickup contacts after consent.</li>
+              <li>respect quiet hours unless the delay is severe.</li>
+              <li>refuse advice when weather evidence is stale.</li>
+            </ol>
           </details>
-        </div>
+        </aside>
       </div>
     </div>
   );
