@@ -285,6 +285,8 @@ def _active_watches(table: Any, airports: Sequence[str]) -> list[dict[str, Any]]
         except Exception:
             continue
         for item in response.get("Items", []):
+            if item.get("demo_mode") is True:
+                continue
             if item.get("gate1_token") and item.get("status") == "WAITING_FOR_WHEEL_UP":
                 item = dict(item)
                 item.setdefault("upstream_airport", icao)
@@ -433,7 +435,7 @@ def run_ingest(
     open_meteo_by_airport = _open_meteo_rows_by_airport(open_meteo_payload, observed_airports)
 
     timelines: dict[str, list[WeatherPoint]] = {}
-    snapshots_written = 0
+    items_to_write: list[dict[str, Any]] = []
     airports_written: list[str] = []
     for icao in observed_airports:
         observed = observed_by_airport[icao]
@@ -456,9 +458,20 @@ def run_ingest(
             )
             if item is None:
                 continue
-            table.put_item(Item=item)
-            snapshots_written += 1
+            items_to_write.append(item)
         airports_written.append(icao)
+
+    snapshots_written = 0
+    if items_to_write:
+        if hasattr(table, "batch_writer"):
+            with table.batch_writer(overwrite_by_pkeys=["PK", "SK"]) as batch:
+                for item in items_to_write:
+                    batch.put_item(Item=item)
+                    snapshots_written += 1
+        else:
+            for item in items_to_write:
+                table.put_item(Item=item)
+                snapshots_written += 1
 
     gate1_released, gate1_failures = _release_active_watches(
         table=table,
@@ -481,6 +494,36 @@ def run_ingest(
     }
 
 
+def _emit_ingest_log(result: dict[str, Any], now: datetime) -> None:
+    """Emit structured JSON summary + CloudWatch EMF metrics for ingest observability."""
+    ok = result.get("status") == "ok"
+    payload = {
+        "_aws": {
+            "Timestamp": int(now.timestamp() * 1000),
+            "CloudWatchMetrics": [
+                {
+                    "Namespace": "ClearTail",
+                    "Dimensions": [["Service"]],
+                    "Metrics": [
+                        {"Name": "MetarIngestSuccessCount", "Unit": "Count"},
+                        {"Name": "MetarIngestErrorCount", "Unit": "Count"},
+                        {"Name": "MetarSnapshotsWritten", "Unit": "Count"},
+                    ],
+                }
+            ],
+        },
+        "Service": "ClearTailMetarIngest",
+        "MetarIngestSuccessCount": 1 if ok else 0,
+        "MetarIngestErrorCount": 0 if ok else 1,
+        "MetarSnapshotsWritten": int(result.get("snapshots_written", 0)),
+        "status": result.get("status"),
+        "airports_count": len(result.get("airports_written", [])),
+        "gate1_released": int(result.get("gate1_released", 0)),
+        "error": result.get("error"),
+    }
+    print(json.dumps(payload, default=str))
+
+
 def handler(
     event: dict,
     context: object,
@@ -494,17 +537,19 @@ def handler(
     fetch = fetch_json or _http_json
     now = (now_fn or _utc_now)()
     try:
-        return run_ingest(
+        result = run_ingest(
             fetch_json=fetch,
             table=table or _default_table(),
             sfn=sfn or _default_sfn(),
             now=now,
         )
     except Exception as exc:
-        return {
+        result = {
             "status": "error",
             "timestamp_utc": now.isoformat(),
             "snapshots_written": 0,
             "gate1_released": 0,
             "error": str(exc),
         }
+    _emit_ingest_log(result, now)
+    return result

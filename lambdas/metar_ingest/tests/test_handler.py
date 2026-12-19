@@ -312,3 +312,78 @@ def test_metar_history_fetch_splits_batches_to_avoid_awc_result_cap() -> None:
     assert requested_batch_sizes
     assert max(requested_batch_sizes) <= 4
 
+
+def test_gate1_skips_demo_mode_watches() -> None:
+    recovered1 = metar_record(
+        "VIDP", NOW - timedelta(hours=1), "METAR VIDP 180530Z 24004KT 0800 BR 14/12 Q1018"
+    )
+    recovered2 = metar_record(
+        "VIDP", NOW, "METAR VIDP 180630Z 24004KT 0900 BR 15/12 Q1018"
+    )
+    demo_watch = {
+        "PK": "HOLD#gh-demo",
+        "SK": "META",
+        "GSI1PK": "WATCH#VIDP",
+        "hold_id": "gh-demo",
+        "flight": "6E-214",
+        "status": "WAITING_FOR_WHEEL_UP",
+        "gate1_token": "demo-token",
+        "demo_mode": True,
+    }
+    live_watch = {
+        "PK": "HOLD#gh-live",
+        "SK": "META",
+        "GSI1PK": "WATCH#VIDP",
+        "hold_id": "gh-live",
+        "flight": "6E-214",
+        "status": "WAITING_FOR_WHEEL_UP",
+        "gate1_token": "live-token",
+        "demo_mode": False,
+    }
+    sfn = FakeSfn()
+
+    result = handler(
+        {},
+        None,
+        fetch_json=fetcher_factory([recovered1, recovered2], [], []),
+        table=FakeTable([demo_watch, live_watch]),
+        sfn=sfn,
+        now_fn=lambda: NOW,
+    )
+
+    assert result["gate1_released"] == 1
+    assert [call["taskToken"] for call in sfn.calls] == ["live-token"]
+
+
+def test_run_ingest_uses_batch_writer_when_available() -> None:
+    class BatchTable(FakeTable):
+        def __init__(self) -> None:
+            super().__init__()
+            self.batch_used = False
+            self.overwrite_pkeys: list[str] | None = None
+
+        def batch_writer(self, overwrite_by_pkeys: list[str] | None = None):
+            table = self
+            table.batch_used = True
+            table.overwrite_pkeys = overwrite_by_pkeys
+
+            class _Ctx:
+                def __enter__(self_inner):
+                    return table
+
+                def __exit__(self_inner, *exc: Any) -> bool:
+                    return False
+
+            return _Ctx()
+
+    rec = metar_record("VIDP", NOW, "METAR VIDP 180630Z 24004KT 0900 BR 15/12 Q1018")
+    table = BatchTable()
+
+    result = handler({}, None, fetch_json=fetcher_factory([rec], [], []), table=table, sfn=FakeSfn(), now_fn=lambda: NOW)
+
+    assert result["status"] == "ok"
+    assert result["snapshots_written"] == 1
+    assert table.batch_used is True
+    assert table.overwrite_pkeys == ["PK", "SK"]
+
+
