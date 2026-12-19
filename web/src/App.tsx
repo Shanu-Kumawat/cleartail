@@ -14,6 +14,7 @@ import { AuditPage } from "./components/AuditPage";
 import { AirfieldWorld } from "./components/AirfieldWorld";
 import { CopilotPage } from "./components/CopilotPage";
 import { GateHoldTab } from "./components/GateHoldTab";
+import { IntroOverlay } from "./components/IntroOverlay";
 import { Navbar } from "./components/Navbar";
 import {
   buildMockAirports,
@@ -141,6 +142,7 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      <IntroOverlay />
       <Navbar
         route={route}
         onNavigate={navigate}

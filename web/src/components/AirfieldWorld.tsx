@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useMemo, useState } from "react";
 import { CURATED_FLIGHTS } from "../data/mockFixtures";
 import { adjacentAirportIcao } from "../globe/airportSelection";
 import { buildFlightStripModel } from "../globe/flightStripModel";
@@ -33,22 +33,27 @@ export function AirfieldWorld({
 }: AirfieldWorldProps) {
   const strip = useMemo(() => buildFlightStripModel(cascade), [cascade]);
   const [selectedIcao, setSelectedIcao] = useState(cascade.hops[0]?.airport ?? "VIDP");
-  const [weatherToggles, setWeatherToggles] = useState({ wind: true, rain: true, cloud: true });
+  const [weatherToggles, setWeatherToggles] = useState({ wind: true, rain: true, cloud: true, humidity: false });
   const [opsAirport, setOpsAirport] = useState<string | null>(null);
+  const [trackingActive, setTrackingActive] = useState(false);
+  const handleTrackingChange = useCallback((active: boolean) => setTrackingActive(active), []);
+  const handleHoverAirport = useCallback((icao: string | null) => {
+    if (icao) setSelectedIcao(icao);
+  }, []);
   const orderedIcaos = useMemo(() => airports.map((airport) => airport.icao), [airports]);
   const selectedAirport =
     airports.find((airport) => airport.icao === selectedIcao) ??
     airports.find((airport) => airport.icao === cascade.hops[0]?.airport) ??
     airports[0];
   const weatherProvenance =
-    weatherToggles.wind || weatherToggles.rain || weatherToggles.cloud
+    weatherToggles.wind || weatherToggles.rain || weatherToggles.cloud || weatherToggles.humidity
       ? cascade.mode === "live"
         ? "weather layers LIVE_OPENMETEO"
         : "weather layers ERA5_OPENMETEO_ARCHIVE"
       : null;
 
   return (
-    <section className="airfield-world" aria-label="Miniature airfield planet">
+    <section className={`airfield-world${opsAirport || trackingActive ? " immersive" : ""}`} aria-label="Miniature airfield planet">
       <Suspense
         fallback={
           <div className="globe-loading" role="status">
@@ -64,11 +69,13 @@ export function AirfieldWorld({
           weatherToggles={weatherToggles}
           opsAirport={opsAirport}
           onOpsClose={() => setOpsAirport(null)}
+          onTrackingChange={handleTrackingChange}
+          onHoverAirport={handleHoverAirport}
         />
       </Suspense>
 
       <div className="weather-toggles" role="group" aria-label="Weather layer toggles">
-        {(["wind", "rain", "cloud"] as const).map((layer) => (
+        {(["wind", "rain", "cloud", "humidity"] as const).map((layer) => (
           <button
             key={layer}
             type="button"
@@ -191,6 +198,12 @@ export function AirfieldWorld({
             )}
           </div>
         </aside>
+      )}
+
+      {(opsAirport || trackingActive) && (
+        <div className="immersive-hint" aria-hidden="true">
+          {trackingActive ? "esc · release aircraft" : "drag · look around — click an aircraft to enter cockpit — esc · exit tower"}
+        </div>
       )}
 
       <footer className="provenance-strip" aria-label="Data provenance">

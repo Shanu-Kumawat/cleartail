@@ -1,6 +1,7 @@
 import type { AirportStatus, CascadeResponse } from "../types/cleartail";
 import { AIRPORT_POINTS, airportPointFor, destinationIcaoForRoute } from "./airportGeo";
 import { CONTEXT_AIRPORTS, type ContextAirport } from "./contextAirports";
+import { WORLD_AIRPORTS, WORLD_TRAFFIC_ROUTES } from "./worldTheater";
 import {
   fogSeverity,
   rotationLegs,
@@ -64,6 +65,9 @@ export interface GlobeTrafficAircraftVisual {
 export interface GlobeSceneModel {
   airports: GlobeAirportVisual[];
   contextAirports: ContextAirport[];
+  worldAirports: Array<{ icao: string; lat: number; lon: number }>;
+  worldTrafficLegs: GlobeTrafficLegVisual[];
+  worldTrafficAircraft: GlobeTrafficAircraftVisual[];
   legs: GlobeLegVisual[];
   aircraft: GlobeAircraftVisual[];
   trafficLegs: GlobeTrafficLegVisual[];
@@ -143,6 +147,46 @@ export const RUNWAY_BEARINGS: Record<string, number> = {
   VAPO: 110,
 };
 
+/**
+ * Global traffic theater: a stride-sampled subset of the baked world routes so
+ * density stays even across regions without per-frame cost exploding. No
+ * ribbons — glyphs only, smaller and dimmer than the indian detail traffic.
+ * Geographic filler; no operational state is implied.
+ */
+function buildWorldTraffic(): {
+  worldTrafficLegs: GlobeTrafficLegVisual[];
+  worldTrafficAircraft: GlobeTrafficAircraftVisual[];
+} {
+  const positions = new Map(WORLD_AIRPORTS.map((airport) => [airport.icao, airport]));
+  const stride = 5;
+  const legs: GlobeTrafficLegVisual[] = [];
+  for (let index = 0; index < WORLD_TRAFFIC_ROUTES.length; index += stride) {
+    const [from, to] = WORLD_TRAFFIC_ROUTES[index];
+    const start = positions.get(from);
+    const end = positions.get(to);
+    if (!start || !end) continue;
+    legs.push({
+      from,
+      to,
+      positions: buildArcPositions({ lat: start.lat, lon: start.lon }, { lat: end.lat, lon: end.lon }, 16),
+      ribbonWidthM: 0,
+      ribbonHeightM: 0,
+    });
+  }
+  const aircraft = legs.flatMap((leg, legIndex) => {
+    const count = legIndex % 3 === 0 ? 2 : 1;
+    return Array.from({ length: count }, (_, slot) => ({
+      id: `world-${leg.from}-${leg.to}-${legIndex}-${slot}`,
+      legIndex,
+      phase: ((legIndex * 41 + slot * 57) % 100) / 100,
+      speedPerSecond: 0.006 + ((legIndex + slot) % 5) * 0.0016,
+      direction: ((legIndex + slot) % 2 === 0 ? 1 : -1) as 1 | -1,
+      pixelSize: 13,
+    }));
+  });
+  return { worldTrafficLegs: legs, worldTrafficAircraft: aircraft };
+}
+
 export function buildGlobeSceneModel(
   airportStatuses: AirportStatus[],
   cascade: CascadeResponse
@@ -205,6 +249,8 @@ export function buildGlobeSceneModel(
     ],
     trafficLegs: traffic.trafficLegs,
     trafficAircraft: traffic.trafficAircraft,
+    worldAirports: WORLD_AIRPORTS.filter((airport) => !observedCodes.has(airport.icao)),
+    ...buildWorldTraffic(),
     motionLabel: SCHEMATIC_MOTION_LABEL,
     trafficLabel: SCHEMATIC_TRAFFIC_LABEL,
   };

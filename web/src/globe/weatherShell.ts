@@ -1,6 +1,6 @@
 import { sampleScalarGrid } from "./weatherGrid";
 
-export type ShellKind = "rain" | "cloud";
+export type ShellKind = "rain" | "cloud" | "humidity";
 
 export interface ScalarGridView {
   rectangle: { west: number; south: number; east: number; north: number };
@@ -19,10 +19,17 @@ export function shellColorFor(kind: ShellKind, sample: number): [number, number,
     const alpha = Math.round(26 + intensity * 128);
     return [110, 168, 220, alpha];
   }
-  if (sample < 8) return [0, 0, 0, 0];
-  const cover = Math.min(1, sample / 100);
-  const alpha = Math.round(cover * cover * 88);
-  return [186, 198, 208, alpha];
+  if (kind === "cloud") {
+    if (sample < 8) return [0, 0, 0, 0];
+    const cover = Math.min(1, sample / 100);
+    const alpha = Math.round(cover * cover * 88);
+    return [186, 198, 208, alpha];
+  }
+  // humidity — haze bloom where the air is near saturation
+  if (sample < 70) return [0, 0, 0, 0];
+  const saturation = Math.min(1, (sample - 70) / 30);
+  const alpha = Math.round(saturation * saturation * 72);
+  return [212, 214, 200, alpha];
 }
 
 /**
@@ -62,6 +69,7 @@ export function scalarFieldToPixels(
 
 export const RAIN_SHELL_HEIGHT_M = 4_200;
 export const CLOUD_SHELL_HEIGHT_M = 9_500;
+export const HUMIDITY_SHELL_HEIGHT_M = 2_400;
 
 export function renderScalarGridToCanvas(
   grid: ScalarGridView,

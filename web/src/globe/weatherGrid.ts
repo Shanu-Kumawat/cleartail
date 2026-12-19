@@ -22,6 +22,8 @@ export interface WeatherGrid {
   precipitation: Float32Array;
   /** cloud cover percent, row-major north-to-south */
   cloudCover: Float32Array;
+  /** relative humidity percent at 2m, row-major north-to-south */
+  humidity: Float32Array;
   sourceLabel: typeof WEATHER_LIVE_LABEL | typeof WEATHER_ARCHIVE_LABEL;
   validTimeUtc: string;
 }
@@ -64,6 +66,7 @@ const HOURLY_VARIABLES = [
   "wind_direction_80m",
   "precipitation",
   "cloud_cover",
+  "relative_humidity_2m",
 ].join(",");
 
 export function buildOpenMeteoUrl(mode: DemoMode): string {
@@ -100,6 +103,7 @@ interface OpenMeteoHourly {
   wind_direction_80m?: Array<number | null>;
   precipitation?: Array<number | null>;
   cloud_cover?: Array<number | null>;
+  relative_humidity_2m?: Array<number | null>;
 }
 
 interface OpenMeteoCell {
@@ -127,6 +131,7 @@ export function parseOpenMeteoGrid(payload: OpenMeteoCell[] | OpenMeteoCell, mod
   const v = new Float32Array(expected);
   const precipitation = new Float32Array(expected);
   const cloudCover = new Float32Array(expected);
+  const humidity = new Float32Array(expected);
   let validTimeUtc = "";
   for (let index = 0; index < cells.length; index += 1) {
     const hourly = cells[index]?.hourly;
@@ -140,6 +145,7 @@ export function parseOpenMeteoGrid(payload: OpenMeteoCell[] | OpenMeteoCell, mod
     v[index] = uv.v;
     precipitation[index] = hourly.precipitation?.[hour] ?? 0;
     cloudCover[index] = hourly.cloud_cover?.[hour] ?? 0;
+    humidity[index] = hourly.relative_humidity_2m?.[hour] ?? 0;
   }
   return {
     rectangle: { ...INDIA_RECTANGLE },
@@ -149,6 +155,7 @@ export function parseOpenMeteoGrid(payload: OpenMeteoCell[] | OpenMeteoCell, mod
     v,
     precipitation,
     cloudCover,
+    humidity,
     sourceLabel: REPLAY_ARCHIVE_DATES[mode] ? WEATHER_ARCHIVE_LABEL : WEATHER_LIVE_LABEL,
     validTimeUtc,
   };

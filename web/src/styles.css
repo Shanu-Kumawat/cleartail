@@ -3085,3 +3085,117 @@ input:focus-visible {
     border-color: rgba(242, 163, 60, 0.4);
   }
 }
+
+/* immersive modes — tower/cockpit: the chrome recedes, the world takes over */
+.airfield-world.immersive .flight-strip,
+.airfield-world.immersive .airport-readout,
+.airfield-world.immersive .weather-toggles {
+  opacity: 0;
+  transform: translateY(8px);
+  pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.flight-strip,
+.airport-readout,
+.weather-toggles {
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+.airfield-world.immersive .provenance-strip {
+  opacity: 0.35;
+}
+
+.immersive-hint {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 6px 14px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(232, 225, 211, 0.72);
+  background: rgba(3, 6, 8, 0.55);
+  border: 1px solid rgba(232, 225, 211, 0.14);
+  border-radius: 3px;
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+/* first-run cinematic — dissolves into the living globe */
+.intro-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  background: rgba(2, 4, 6, 0.86);
+  backdrop-filter: blur(3px);
+  cursor: pointer;
+  opacity: 1;
+  transition: opacity 0.9s ease;
+}
+
+.intro-overlay.fading {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.intro-card {
+  max-width: 520px;
+  padding: 0 28px;
+  text-align: center;
+  font-family: "IBM Plex Mono", monospace;
+  color: #e8e1d3;
+}
+
+.intro-kicker {
+  font-size: 11px;
+  letter-spacing: 0.5em;
+  text-transform: lowercase;
+  color: rgba(99, 215, 223, 0.8);
+  margin: 0 0 18px;
+}
+
+.intro-card h1 {
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.02em;
+  margin: 0 0 20px;
+}
+
+.intro-body {
+  font-size: 12px;
+  line-height: 1.75;
+  color: rgba(232, 225, 211, 0.72);
+  margin: 0 0 18px;
+  text-align: left;
+}
+
+.intro-hint {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: rgba(242, 163, 60, 0.75);
+  margin: 0 0 26px;
+}
+
+.intro-enter {
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  padding: 10px 42px;
+  color: #e8e1d3;
+  background: transparent;
+  border: 1px solid rgba(232, 225, 211, 0.4);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: border-color 0.25s ease, background 0.25s ease;
+}
+
+.intro-enter:hover {
+  border-color: rgba(99, 215, 223, 0.8);
+  background: rgba(99, 215, 223, 0.08);
+}

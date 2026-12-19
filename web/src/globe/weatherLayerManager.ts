@@ -4,6 +4,7 @@ import { fetchWeatherGrid, type WeatherGrid } from "./weatherGrid";
 import { createWindLayer, weatherGridToWindField, type WindLayerHandle } from "./windRenderer";
 import {
   CLOUD_SHELL_HEIGHT_M,
+  HUMIDITY_SHELL_HEIGHT_M,
   RAIN_SHELL_HEIGHT_M,
   renderScalarGridToCanvas,
   type ShellKind,
@@ -13,6 +14,7 @@ export interface WeatherLayerToggles {
   wind: boolean;
   rain: boolean;
   cloud: boolean;
+  humidity: boolean;
 }
 
 export interface WeatherLayerSession {
@@ -27,9 +29,15 @@ function addShellEntity(
   grid: WeatherGrid,
   kind: ShellKind
 ): Cesium.Entity {
-  const values = kind === "rain" ? grid.precipitation : grid.cloudCover;
+  const values =
+    kind === "rain" ? grid.precipitation : kind === "cloud" ? grid.cloudCover : grid.humidity;
   const canvas = renderScalarGridToCanvas(grid, values, kind);
-  const height = kind === "rain" ? RAIN_SHELL_HEIGHT_M : CLOUD_SHELL_HEIGHT_M;
+  const height =
+    kind === "rain"
+      ? RAIN_SHELL_HEIGHT_M
+      : kind === "cloud"
+        ? CLOUD_SHELL_HEIGHT_M
+        : HUMIDITY_SHELL_HEIGHT_M;
   return viewer.entities.add({
     id: `weather-shell-${kind}`,
     rectangle: {
@@ -98,7 +106,7 @@ export function createWeatherLayerSession(
     } else if (!toggles.wind && wind) {
       removeWind();
     }
-    for (const kind of ["rain", "cloud"] as const) {
+    for (const kind of ["rain", "cloud", "humidity"] as const) {
       if (toggles[kind] && !shells.has(kind)) {
         try {
           shells.set(kind, addShellEntity(viewer, grid, kind));

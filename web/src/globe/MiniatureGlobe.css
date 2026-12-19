@@ -163,3 +163,83 @@
     top: 6.6rem;
   }
 }
+
+/* cockpit HUD — machine-vision instrument language, mono type, frame corners */
+.hud-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.hud-reticle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+}
+.hud-reticle::before,
+.hud-reticle::after {
+  content: "";
+  position: absolute;
+  background: rgba(99, 215, 223, 0.85);
+}
+.hud-reticle::before {
+  left: 50%;
+  top: 0;
+  width: 1px;
+  height: 100%;
+}
+.hud-reticle::after {
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 1px;
+}
+
+.hud-corner {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  border: 1px solid rgba(99, 215, 223, 0.55);
+}
+.hud-corner-tl { left: 14px; top: 14px; border-right: none; border-bottom: none; }
+.hud-corner-tr { right: 14px; top: 14px; border-left: none; border-bottom: none; }
+.hud-corner-bl { left: 14px; bottom: 14px; border-right: none; border-top: none; }
+.hud-corner-br { right: 14px; bottom: 14px; border-left: none; border-top: none; }
+
+.hud-readout {
+  position: absolute;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: rgba(99, 215, 223, 0.95);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
+  letter-spacing: 0.08em;
+}
+.hud-readout em {
+  font-style: normal;
+  font-size: 9px;
+  opacity: 0.65;
+  text-transform: uppercase;
+}
+.hud-readout span {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.hud-readout-hdg {
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.hud-readout-gs {
+  left: 34px;
+  bottom: 34px;
+}
+.hud-readout-alt {
+  right: 34px;
+  bottom: 34px;
+}

@@ -16,6 +16,8 @@ import {
   type WeatherLayerToggles,
 } from "./weatherLayerManager";
 import { bearingFromSamples, chaseViewForSample, type ChaseMode, type MovingCraftSample } from "./chaseCamera";
+import { DetectionOverlayManager } from "./detectionOverlayManager";
+import { dragLook, easeLook, keyLook, type LookState } from "./towerLook";
 
 interface TrackingState {
   entityId: string;
@@ -29,6 +31,8 @@ interface MiniatureGlobeProps {
   weatherToggles?: WeatherLayerToggles;
   opsAirport?: string | null;
   onOpsClose?: () => void;
+  onTrackingChange?: (active: boolean) => void;
+  onHoverAirport?: (icao: string | null) => void;
 }
 
 const BONE = "#e8e1d3";
@@ -225,12 +229,18 @@ function groundPositions(positions: { lat: number; lon: number }[]): number[] {
   return flat;
 }
 
+const worldPrimitives: Cesium.PointPrimitiveCollection[] = [];
+
 function renderScene(
   viewer: Cesium.Viewer,
   sceneModel: GlobeSceneModel,
   reducedMotion: boolean
 ): void {
   viewer.entities.removeAll();
+  for (const primitive of worldPrimitives) {
+    if (!viewer.isDestroyed()) viewer.scene.primitives.remove(primitive);
+  }
+  worldPrimitives.length = 0;
   addRegionalFogMass(viewer, sceneModel, reducedMotion);
   renderContextAirports(viewer, sceneModel);
 
@@ -491,6 +501,51 @@ function renderScene(
     });
   }
 
+  // global theater: dim airport points across the planet in one cheap primitive
+  // collection, and small aircraft glyphs moving along the long-haul lanes
+  const worldPoints = new Cesium.PointPrimitiveCollection();
+  const worldPointColor = Cesium.Color.fromCssColorString("#8fb8bb").withAlpha(0.5);
+  for (const airport of sceneModel.worldAirports) {
+    worldPoints.add({
+      position: Cesium.Cartesian3.fromDegrees(airport.lon, airport.lat, 200),
+      pixelSize: 2.6,
+      color: worldPointColor,
+    });
+  }
+  viewer.scene.primitives.add(worldPoints);
+  worldPrimitives.push(worldPoints);
+
+  const worldImage = aircraftSvgDataUri("#bfd2cf");
+  for (const plane of sceneModel.worldTrafficAircraft) {
+    const leg = sceneModel.worldTrafficLegs[plane.legIndex];
+    if (!leg) continue;
+    const sampleAt = () => {
+      const elapsed = reducedMotion ? 0 : performance.now() / 1000;
+      const rawPhase = reducedMotion ? plane.phase : (plane.phase + elapsed * plane.speedPerSecond) % 1;
+      const directedPhase = plane.direction === 1 ? rawPhase : 1 - rawPhase;
+      return sampleChainArc([leg], directedPhase);
+    };
+    viewer.entities.add({
+      id: `aircraft-${plane.id}`,
+      position: new Cesium.CallbackPositionProperty(() => {
+        const sample = sampleAt();
+        return Cesium.Cartesian3.fromDegrees(sample.lon, sample.lat, sample.heightM + 1800);
+      }, false),
+      billboard: {
+        image: worldImage,
+        width: plane.pixelSize,
+        height: plane.pixelSize,
+        rotation: new Cesium.CallbackProperty(() => {
+          const bearing = sampleAt().bearingDeg + (plane.direction === 1 ? 0 : 180);
+          return -Cesium.Math.toRadians(bearing);
+        }, false),
+        color: Cesium.Color.WHITE.withAlpha(0.5),
+        scaleByDistance: new Cesium.NearFarScalar(800_000, 1.1, 8_000_000, 0.85),
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+      },
+    });
+  }
+
   const aircraftImage = aircraftSvgDataUri("#f6f1e7");
   for (const plane of sceneModel.aircraft) {
     const sampleAt = () => {
@@ -597,10 +652,17 @@ function sampleCraftPosition(viewer: Cesium.Viewer, entityId: string): MovingCra
   };
 }
 
-export default function MiniatureGlobe({ airports, cascade, onSelectAirport, weatherToggles, opsAirport, onOpsClose }: MiniatureGlobeProps) {
+export default function MiniatureGlobe({ airports, cascade, onSelectAirport, weatherToggles, opsAirport, onOpsClose, onTrackingChange, onHoverAirport }: MiniatureGlobeProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const creditRef = useRef<HTMLDivElement | null>(null);
   const viewerRef = useRef<Cesium.Viewer | null>(null);
+  const detectionRef = useRef<DetectionOverlayManager | null>(null);
+  const hudSpeedRef = useRef<HTMLSpanElement | null>(null);
+  const hudAltRef = useRef<HTMLSpanElement | null>(null);
+  const hudHdgRef = useRef<HTMLSpanElement | null>(null);
+  const hudPrevRef = useRef<{ sample: MovingCraftSample; atMs: number } | null>(null);
+  const hoverRef = useRef<typeof onHoverAirport>(onHoverAirport);
+  hoverRef.current = onHoverAirport;
   const selectRef = useRef(onSelectAirport);
   const weatherSessionRef = useRef<WeatherLayerSession | null>(null);
   const reducedMotion = useReducedMotion();
@@ -609,17 +671,13 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
   const trackingRef = useRef<TrackingState | null>(null);
   const prevSampleRef = useRef<MovingCraftSample | null>(null);
   const sceneModel = useMemo(() => buildGlobeSceneModel(airports, cascade), [airports, cascade]);
-  const defaultToggles = useMemo(() => ({ wind: true, rain: true, cloud: true }), []);
+  const defaultToggles = useMemo(() => ({ wind: true, rain: true, cloud: true, humidity: false }), []);
   const activeToggles = weatherToggles ?? defaultToggles;
 
   useEffect(() => {
     trackingRef.current = tracking;
-    const viewer = viewerRef.current;
-    if (viewer && !viewer.isDestroyed()) {
-      viewer.scene.screenSpaceCameraController.enableInputs = !tracking;
-    }
-    if (!tracking) prevSampleRef.current = null;
-  }, [tracking]);
+    onTrackingChange?.(Boolean(tracking));
+  }, [tracking, onTrackingChange]);
 
   useEffect(() => {
     selectRef.current = onSelectAirport;
@@ -660,6 +718,9 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
         },
       });
       viewerRef.current = viewer;
+      if (host.parentElement) {
+        detectionRef.current = new DetectionOverlayManager(viewer, host.parentElement);
+      }
       if (import.meta.env.DEV) {
         const debugWindow = window as unknown as {
           __cleartailViewer?: Cesium.Viewer;
@@ -687,6 +748,7 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
         },
       });
       setupBaseLayers(viewer, () => disposed);
+      let lastHoverIcao: string | null = null;
       handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
       handler.setInputAction((event: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
         const pickedObjects = viewer.scene.drillPick(event.position) as Array<{ id?: Cesium.Entity }>;
@@ -695,6 +757,14 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
           const entity = picked?.id;
           if (!(entity instanceof Cesium.Entity)) continue;
           const entityId = entity.id;
+          if (
+            typeof entityId === "string" &&
+            (entityId.startsWith("ops-takeoff-") || entityId.startsWith("ops-taxi-"))
+          ) {
+            setTracking({ entityId, mode: "cockpit" });
+            handled = true;
+            break;
+          }
           if (typeof entityId === "string" && entityId.startsWith("aircraft-rotation-")) {
             setTracking((current) =>
               current?.entityId === entityId ? current : { entityId, mode: current?.mode ?? "chase" }
@@ -711,6 +781,24 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
         }
         if (!handled && trackingRef.current) setTracking(null);
       }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+    let lastHoverPick = 0;
+    handler.setInputAction((event: Cesium.ScreenSpaceEventHandler.MotionEvent) => {
+      const nowMs = performance.now();
+      if (nowMs - lastHoverPick < 90) return;
+      lastHoverPick = nowMs;
+      if (!hoverRef.current) return;
+      const picked = viewer.scene.pick(event.endPosition) as { id?: Cesium.Entity } | undefined;
+      const entity = picked?.id;
+      let icao: string | null = null;
+      if (entity instanceof Cesium.Entity) {
+        icao = (entity.properties?.icao?.getValue(Cesium.JulianDate.now()) as string | undefined) ?? null;
+      }
+      if (icao !== lastHoverIcao) {
+        lastHoverIcao = icao;
+        hoverRef.current?.(icao);
+      }
+      viewer.scene.canvas.style.cursor = icao ? "pointer" : "";
+    }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
       viewer.scene.postRender.addEventListener(() => {
         const active = trackingRef.current;
         if (!active || viewer.isDestroyed()) return;
@@ -721,6 +809,29 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
         }
         sample.bearingDeg = bearingFromSamples(prevSampleRef.current, sample, 90);
         prevSampleRef.current = sample;
+        if (active.mode === "cockpit") {
+          const nowMs = performance.now();
+          const prev = hudPrevRef.current;
+          let knots = 0;
+          if (prev) {
+            const dtS = (nowMs - prev.atMs) / 1000;
+            if (dtS > 0) {
+              const dLat = (sample.position.lat - prev.sample.position.lat) * 111_320;
+              const dLon =
+                (sample.position.lon - prev.sample.position.lon) *
+                111_320 *
+                Math.cos((sample.position.lat * Math.PI) / 180);
+              const dAlt = sample.heightM - prev.sample.heightM;
+              // the miniature world exaggerates distances ~40x; rescale so the
+              // readout sits in a believable aerodynamic band
+              knots = (Math.hypot(dLat, dLon, dAlt) / dtS) * 1.944 * 0.025;
+            }
+          }
+          hudPrevRef.current = { sample, atMs: nowMs };
+          if (hudSpeedRef.current) hudSpeedRef.current.textContent = String(Math.max(0, Math.round(knots)));
+          if (hudAltRef.current) hudAltRef.current.textContent = String(Math.max(0, Math.round(sample.heightM * 3.281)));
+          if (hudHdgRef.current) hudHdgRef.current.textContent = `${String(Math.round((sample.bearingDeg + 360) % 360)).padStart(3, "0")}°`;
+        }
         const view = chaseViewForSample(sample, active.mode);
         viewer.camera.setView({
           destination: Cesium.Cartesian3.fromDegrees(view.lon, view.lat, view.heightM),
@@ -739,6 +850,8 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     return () => {
       disposed = true;
       handler?.destroy();
+      detectionRef.current?.dispose();
+      detectionRef.current = null;
       viewerRef.current = null;
       if (!viewer.isDestroyed()) viewer.destroy();
     };
@@ -769,7 +882,7 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
 
   useEffect(() => {
     weatherSessionRef.current?.setToggles(activeToggles);
-  }, [activeToggles.wind, activeToggles.rain, activeToggles.cloud]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeToggles.wind, activeToggles.rain, activeToggles.cloud, activeToggles.humidity]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!tracking) return;
@@ -781,6 +894,18 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
   }, [tracking]);
 
   useEffect(() => {
+    if (!tracking || tracking.mode !== "chase" || opsAirport) return;
+    detectionRef.current?.setTargets([
+      {
+        entityId: tracking.entityId,
+        accent: AMBER,
+        label: () => ["TRK ROTATION", "SCHEMATIC MOTION"],
+      },
+    ]);
+    return () => detectionRef.current?.setTargets([]);
+  }, [tracking, opsAirport]);
+
+  useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || viewer.isDestroyed() || !opsAirport) return;
     const point = airportPointFor(opsAirport);
@@ -789,15 +914,66 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     const bearing = RUNWAY_BEARINGS[opsAirport] ?? 110;
     const runway = runwayGeometry(point, bearing);
     const view = opsCameraView(point, runway);
+    const basePosition = Cesium.Cartesian3.fromDegrees(view.lon, view.lat, view.heightM);
+    const controller = viewer.scene.screenSpaceCameraController;
+    controller.enableRotate = false;
+    controller.enableTranslate = false;
+    controller.enableZoom = false;
+    controller.enableTilt = false;
+    controller.enableLook = false;
+    let lookActive = false;
+    const lookTarget: LookState = { yawDeg: 0, pitchDeg: 0 };
+    let lookCurrent: LookState = { yawDeg: 0, pitchDeg: 0 };
+    let lastLookFrame = performance.now();
     viewer.camera.flyTo({
-      destination: Cesium.Cartesian3.fromDegrees(view.lon, view.lat, view.heightM),
+      destination: basePosition,
       orientation: {
         heading: Cesium.Math.toRadians(view.headingDeg),
         pitch: Cesium.Math.toRadians(view.pitchDeg),
         roll: 0,
       },
       duration: 2.2,
+      complete: () => {
+        lookActive = true;
+      },
     });
+    const lookListener = () => {
+      if (!lookActive || viewer.isDestroyed()) return;
+      if (trackingRef.current) return;
+      const nowMs = performance.now();
+      const dtMs = nowMs - lastLookFrame;
+      lastLookFrame = nowMs;
+      lookCurrent = easeLook(lookCurrent, lookTarget, dtMs);
+      viewer.camera.setView({
+        destination: basePosition,
+        orientation: {
+          heading: Cesium.Math.toRadians(view.headingDeg + lookCurrent.yawDeg),
+          pitch: Cesium.Math.toRadians(view.pitchDeg + lookCurrent.pitchDeg),
+          roll: 0,
+        },
+      });
+    };
+    viewer.scene.postRender.addEventListener(lookListener);
+    let dragOrigin: { x: number; y: number } | null = null;
+    const canvas = viewer.scene.canvas;
+    const onPointerDown = (event: PointerEvent) => {
+      dragOrigin = { x: event.clientX, y: event.clientY };
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragOrigin) return;
+      const dx = event.clientX - dragOrigin.x;
+      const dy = event.clientY - dragOrigin.y;
+      dragOrigin = { x: event.clientX, y: event.clientY };
+      const next = dragLook(lookTarget, dx, dy);
+      lookTarget.yawDeg = next.yawDeg;
+      lookTarget.pitchDeg = next.pitchDeg;
+    };
+    const onPointerUp = () => {
+      dragOrigin = null;
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
     const opsImage = aircraftSvgDataUri("#f6f1e7");
     const spawn = performance.now() / 1000;
     const entities: Cesium.Entity[] = [];
@@ -843,6 +1019,25 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
       },
     });
     entities.push(takeoffEntity, taxiEntity);
+    const feet = (meters: number) => `${Math.round(meters * 3.281)}FT`;
+    detectionRef.current?.setTargets([
+      {
+        entityId: `ops-takeoff-${opsAirport}`,
+        accent: CLEAR_CYAN,
+        label: () => {
+          const phase = reducedMotion ? 0.18 : ((performance.now() / 1000 - spawn) / 52) % 1;
+          const sample = takeoffSample(runway, phase);
+          if (!sample.visible) return [];
+          const airborne = sample.heightM > 120;
+          return ["TRK-01 DEP", airborne ? `CLB ${feet(sample.heightM)}` : "T/O ROLL"];
+        },
+      },
+      {
+        entityId: `ops-taxi-${opsAirport}`,
+        accent: "#9fcbd0",
+        label: () => ["TRK-02 GND", "TAXI"],
+      },
+    ]);
     // isolate the airfield: hide every entity that does not belong to this
     // airport so neighbouring exaggerated models do not overlap the ops view
     const hidden: Array<{ entity: Cesium.Entity; show: boolean }> = [];
@@ -853,11 +1048,34 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
       entity.show = false;
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onOpsClose?.();
+      if (event.key === "Escape") {
+        if (trackingRef.current) {
+          setTracking(null);
+        } else {
+          onOpsClose?.();
+        }
+        return;
+      }
+      if (!trackingRef.current && event.key.startsWith("Arrow")) {
+        const next = keyLook(lookTarget, event.key);
+        lookTarget.yawDeg = next.yawDeg;
+        lookTarget.pitchDeg = next.pitchDeg;
+        event.preventDefault();
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
+      viewer.scene.postRender.removeEventListener(lookListener);
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      controller.enableRotate = true;
+      controller.enableTranslate = true;
+      controller.enableZoom = true;
+      controller.enableTilt = true;
+      controller.enableLook = true;
+      detectionRef.current?.setTargets([]);
       for (const entry of hidden) entry.entity.show = entry.show;
       for (const entity of entities) {
         if (!viewer.isDestroyed()) viewer.entities.remove(entity);
@@ -884,6 +1102,29 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
       <div ref={hostRef} className="miniature-globe-canvas" />
       <div ref={creditRef} className="miniature-globe-credits" />
       <div className="miniature-globe-scrim" aria-hidden="true" />
+      {tracking?.mode === "cockpit" && (
+        <div className="hud-overlay" aria-hidden="true">
+          <span className="hud-corner hud-corner-tl" />
+          <span className="hud-corner hud-corner-tr" />
+          <span className="hud-corner hud-corner-bl" />
+          <span className="hud-corner hud-corner-br" />
+          <span className="hud-reticle" />
+          <div className="hud-readout hud-readout-hdg">
+            <em>hdg</em>
+            <span ref={hudHdgRef}>000°</span>
+          </div>
+          <div className="hud-readout hud-readout-gs">
+            <em>gs</em>
+            <span ref={hudSpeedRef}>0</span>
+            <em>kt</em>
+          </div>
+          <div className="hud-readout hud-readout-alt">
+            <em>alt</em>
+            <span ref={hudAltRef}>0</span>
+            <em>ft</em>
+          </div>
+        </div>
+      )}
       {tracking && (
         <div className="tracking-chip" role="group" aria-label="Aircraft tracking controls">
           <span className="tracking-label">tracking rotation · schematic motion</span>
