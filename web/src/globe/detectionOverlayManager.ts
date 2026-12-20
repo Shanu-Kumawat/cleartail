@@ -20,6 +20,14 @@ export interface DetectionTarget {
    * frames empty air, which reads as a broken detection, not a hidden one
    */
   visible?: () => boolean;
+  /**
+   * where the bracket actually locks, when it differs from the entity's raw
+   * position: RELATIVE_TO_GROUND billboards render clamped onto the mesh but
+   * their position property stays at the unclamped height, so projecting the
+   * raw anchor frames air tens of metres off the rendered glyph. supply the
+   * mesh-corrected cartesian and the bracket lands on what the camera sees
+   */
+  anchorPosition?: () => Cesium.Cartesian3 | undefined;
 }
 
 const BRACKET_SIZE_PX = 30;
@@ -106,7 +114,7 @@ export class DetectionOverlayManager {
     for (const target of this.targets) {
       const entity = this.viewer.entities.getById(target.entityId);
       if (!entity || !entity.position || entity.show === false) continue;
-      const position = entity.position.getValue(now);
+      const position = target.anchorPosition?.() ?? entity.position.getValue(now);
       if (!position) continue;
       if (!targetFacingCamera([position.x, position.y, position.z], cameraXyz)) continue;
       const windowPosition = Cesium.SceneTransforms.worldToWindowCoordinates(scene, position);
@@ -117,8 +125,21 @@ export class DetectionOverlayManager {
       // offscreen targets are culled outright — clamping brackets to the window
       // edge reads as broken UI, not as a tactical edge indicator
       if (x < 0 || y < 0 || x > width || y > height) continue;
+      // the projection lands on the entity's anchor point, but a billboard
+      // with verticalOrigin BOTTOM stands on that anchor — its visual centre
+      // floats half a glyph-height above it. centre the bracket on the glyph,
+      // not the ground it stands on, or the frame reads as mislocked
+      let liftPx = 0;
+      const billboard = entity.billboard;
+      if (billboard) {
+        const origin = billboard.verticalOrigin?.getValue(now);
+        const glyphH = billboard.height?.getValue(now) ?? 0;
+        const glyphScale = billboard.scale?.getValue(now) ?? 1;
+        if (origin === Cesium.VerticalOrigin.BOTTOM) liftPx = (glyphH * glyphScale) / 2;
+        else if (origin === Cesium.VerticalOrigin.TOP) liftPx = -(glyphH * glyphScale) / 2;
+      }
       const cx = x;
-      const cy = y;
+      const cy = y - liftPx;
 
       // dark underpass first: over bright photogrammetry a bare cyan hairline
       // vanishes. real machine-vision overlays always carry contrast backing.

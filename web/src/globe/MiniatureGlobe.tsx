@@ -582,29 +582,39 @@ function setupBaseLayers(viewer: Cesium.Viewer, isDisposed: () => boolean): void
   )
     .then((provider) => {
       if (isDisposed()) return;
-      // tiles already live? never add the dark base at all
-      if (tilesActiveGlobally(viewer)) return;
       const layer = viewer.imageryLayers.addImageryProvider(provider);
-      if (!tilesActiveGlobally(viewer)) dark(layer, 0.54, 1.18, 0.34, 0.86);
+      dark(layer, 0.54, 1.18, 0.34, 0.86);
+      applyImmersiveVisibility(viewer);
     })
     .catch(() => {
       if (isDisposed()) return;
-      if (tilesActiveGlobally(viewer)) return;
       const layer = viewer.imageryLayers.addImageryProvider(
         new Cesium.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" })
       );
-      if (!tilesActiveGlobally(viewer)) dark(layer, 0.32, 1.25, 0.3);
+      dark(layer, 0.32, 1.25, 0.3);
+      applyImmersiveVisibility(viewer);
     });
 
 }
 
-/** the photorealistic tileset, if the viewer carries it — the mesh is the base */
-function tilesActiveGlobally(viewer: Cesium.Viewer): boolean {
+/**
+ * the planet wears two skins and never both at once: the darkened imagery is
+ * the theatre look the worldview keeps even though the key is present; the
+ * photoreal mesh is for airfields. ops tower / cockpit tracking takes the
+ * mesh, everything else keeps the dark planet. hidden tilesets also stop
+ * streaming, so the dark worldview costs no mesh bandwidth at all
+ */
+function applyImmersiveVisibility(viewer: Cesium.Viewer): void {
+  const immersive = Boolean(
+    (viewer as unknown as { __ctImmersive?: boolean }).__ctImmersive
+  );
   for (let index = 0; index < viewer.scene.primitives.length; index += 1) {
     const primitive = viewer.scene.primitives.get(index);
-    if (primitive instanceof Cesium.Cesium3DTileset) return true;
+    if (primitive instanceof Cesium.Cesium3DTileset) primitive.show = immersive;
   }
-  return false;
+  for (let index = 0; index < viewer.imageryLayers.length; index += 1) {
+    viewer.imageryLayers.get(index).show = !immersive;
+  }
 }
 
 function GlobeFallback({ sceneModel }: { sceneModel: GlobeSceneModel }) {
@@ -825,14 +835,12 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
       window.addEventListener("cleartail:enter", swoop, { once: true });
       swoopFallback = window.setTimeout(swoop, 2600);
       setupBaseLayers(viewer, () => disposed);
-      void addPhotorealisticTiles(viewer, () => disposed).then((active) => {
-        tilesActiveRef.current = active;
-        if (!active || viewer.isDestroyed()) return;
-        // the mesh is the base now — drop the darkened fallback imagery so it
-        // can never show through streaming gaps as dead black-brown patches
-        for (let index = viewer.imageryLayers.length - 1; index >= 0; index -= 1) {
-          viewer.imageryLayers.remove(viewer.imageryLayers.get(index), true);
-        }
+      void addPhotorealisticTiles(viewer, () => disposed).then((tileset) => {
+        tilesActiveRef.current = Boolean(tileset);
+        if (!tileset || viewer.isDestroyed()) return;
+        // the dark imagery stays — it IS the worldview's look now. the mesh
+        // surfaces only where the tower/cockpit takes over
+        applyImmersiveVisibility(viewer);
       });
       let lastHoverIcao: string | null = null;
       handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
@@ -1252,6 +1260,17 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [opsAirport, tracking?.entityId]);
 
+  // the two-skin swap: tower/cockpit takes the photoreal mesh, the worldview
+  // keeps its dark theatre imagery even though the tiles key is present —
+  // photorealism belongs to airfields, the planet stays a stage
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.isDestroyed()) return;
+    (viewer as unknown as { __ctImmersive?: boolean }).__ctImmersive =
+      Boolean(opsAirport) || Boolean(tracking);
+    applyImmersiveVisibility(viewer);
+  }, [opsAirport, tracking]);
+
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || viewer.isDestroyed() || !opsAirport) return;
@@ -1357,8 +1376,6 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     // zero because movers use RELATIVE_TO_GROUND there: their sampled height
     // is already height-above-surface, no elevation math at all.
     const elevationM = tiles ? (WORLD_AIRPORT_ELEVATIONS_M[opsAirport] ?? 0) : 0;
-    const corridorH = tiles ? elevationM + 3 : 240;
-    const centerlineH = tiles ? elevationM + 4 : 520;
     const apronH = tiles ? elevationM + 35 : 140;
     const craftBase = tiles ? 0 : 900;
 
@@ -1366,44 +1383,155 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     // layouts — the planet's zoomed-out single strips stay a stylisation, in
     // here the geometry is real (multi-runway fields get every strip)
     const dioramaColor = Cesium.Color.fromCssColorString("#aebfc2");
-    for (const [stripIndex, strip] of layout.entries()) {
-      entities.push(
-        viewer.entities.add({
-          id: `ops-diorama-runway-${stripIndex}`,
-          corridor: {
-            positions: Cesium.Cartesian3.fromDegreesArray([
-              strip.thresholds[0].lon,
-              strip.thresholds[0].lat,
-              strip.thresholds[1].lon,
-              strip.thresholds[1].lat,
-            ]),
-            width: strip.widthM,
-            height: corridorH,
-            material: dioramaColor.withAlpha(tiles ? 0.16 : 0.34),
-            outline: true,
-            outlineColor: dioramaColor.withAlpha(tiles ? 0.45 : 0.78),
-          },
-        }),
-        viewer.entities.add({
-          id: `ops-diorama-centerline-${stripIndex}`,
-          polyline: {
-            positions: Cesium.Cartesian3.fromDegreesArrayHeights([
-              strip.thresholds[0].lon,
-              strip.thresholds[0].lat,
-              centerlineH,
-              strip.thresholds[1].lon,
-              strip.thresholds[1].lat,
-              centerlineH,
-            ]),
-            width: 2.8,
-            clampToGround: false,
-            material: new Cesium.PolylineGlowMaterialProperty({
-              color: Cesium.Color.fromCssColorString(BONE).withAlpha(0.85),
-              glowPower: 0.12,
-            }),
-          },
-        })
-      );
+    // the static skin — strips, centerlines, fog — is rebuildable because in
+    // tiles mode it must re-anchor to the real mesh surface: published field
+    // elevations are orthometric (above the geoid) but cesium heights ride
+    // the wgs84 ellipsoid, and the ~45m separation over the indian fog belt
+    // floats every overlay half a runway-width off the real pavement at the
+    // tower's grazing angles. measured against the mesh itself once streamed
+    let staticEntities: Cesium.Entity[] = [];
+    const buildStatics = (elevBaseM: number): void => {
+      const stripCorridorH = tiles ? elevBaseM + 3 : 240;
+      const stripCenterlineH = tiles ? elevBaseM + 4 : 520;
+      for (const [stripIndex, strip] of layout.entries()) {
+        staticEntities.push(
+          viewer.entities.add({
+            id: `ops-diorama-runway-${stripIndex}`,
+            corridor: {
+              positions: Cesium.Cartesian3.fromDegreesArray([
+                strip.thresholds[0].lon,
+                strip.thresholds[0].lat,
+                strip.thresholds[1].lon,
+                strip.thresholds[1].lat,
+              ]),
+              width: strip.widthM,
+              height: stripCorridorH,
+              material: dioramaColor.withAlpha(tiles ? 0.16 : 0.34),
+              outline: true,
+              outlineColor: dioramaColor.withAlpha(tiles ? 0.45 : 0.78),
+            },
+          }),
+          viewer.entities.add({
+            id: `ops-diorama-centerline-${stripIndex}`,
+            polyline: {
+              positions: Cesium.Cartesian3.fromDegreesArrayHeights([
+                strip.thresholds[0].lon,
+                strip.thresholds[0].lat,
+                stripCenterlineH,
+                strip.thresholds[1].lon,
+                strip.thresholds[1].lat,
+                stripCenterlineH,
+              ]),
+              width: 2.8,
+              clampToGround: false,
+              material: new Cesium.PolylineGlowMaterialProperty({
+                color: Cesium.Color.fromCssColorString(BONE).withAlpha(0.85),
+                glowPower: 0.12,
+              }),
+            },
+          })
+        );
+      }
+      if (fogged) {
+        // nested shallow ellipsoid volumes: long flat lenses of murk hugging
+        // the surface, densest nearest the ground — the shape radiation fog
+        // actually takes. depth does the work: look across the field and the
+        // far end drowns, look straight down and the thin layer barely veils —
+        // exactly what a tower controller sees on a cat-iii morning.
+        const center = trueFieldCenter(layout);
+        const fogTint = Cesium.Color.fromCssColorString("#dfe4e6");
+        const slabs: Array<{ radii: [number, number, number]; alpha: number }> = [
+          { radii: [7200, 6200, 210], alpha: 0.24 },
+          { radii: [5400, 4600, 130], alpha: 0.3 },
+          { radii: [3600, 3100, 62], alpha: 0.42 },
+        ];
+        for (const [slabIndex, slab] of slabs.entries()) {
+          const slabCenter = Cesium.Cartesian3.fromDegrees(
+            center.lon,
+            center.lat,
+            elevBaseM + slab.radii[2] * 0.4
+          );
+          staticEntities.push(
+            viewer.entities.add({
+              id: `ops-fog-${opsAirport}-${slabIndex}`,
+              position: slabCenter,
+              ellipsoid: {
+                radii: new Cesium.Cartesian3(slab.radii[0], slab.radii[1], slab.radii[2]),
+                material: fogTint.withAlpha(slab.alpha * fogDensity),
+                outline: false,
+              },
+            })
+          );
+        }
+      }
+      entities.push(...staticEntities);
+    };
+
+    // first skin on the published elevation estimate; tiles mode re-anchors
+    // to the mesh itself once it streams (see the reanchor passes below)
+    let staticBaseM = elevationM;
+    buildStatics(staticBaseM);
+
+    let reanchorTimer = 0;
+    if (tiles) {
+      // probes ride the aprons/terminals — off-pavement ground beside every
+      // surveyed strip — and exclude the skin's own entities, so a re-anchor
+      // never measures the overlay it is about to replace (the corridors sit
+      // at exactly the float height and would poison the read back to it)
+      // most-detailed or nothing: the synchronous sampler reads whatever the
+      // pick camera's coarse lod has loaded, and before the mesh streams it
+      // returns transient garbage tens of metres below the real surface —
+      // anchoring the skin to that buries the whole ballet. the async sampler
+      // waits for the finest tiles along the ray, and the sanity band rejects
+      // anything implausibly far from the published field elevation
+      const meshBaseHeight = async (): Promise<number | null> => {
+        const positions: Cesium.Cartographic[] = [];
+        for (const strip of layout) {
+          for (const probePoint of [strip.apron, strip.terminal]) {
+            positions.push(Cesium.Cartographic.fromDegrees(probePoint.lon, probePoint.lat));
+          }
+        }
+        try {
+          const results = await viewer.scene.sampleHeightMostDetailed(positions, staticEntities, 2);
+          const reads = results
+            .map((probeResult) => probeResult.height)
+            .filter((hit) => hit !== undefined && Number.isFinite(hit));
+          if (reads.length === 0) return null;
+          // median: a clipped rooftop lies high, a drained dip lies low —
+          // the field surface is the middle of the readings
+          reads.sort((a, b) => a - b);
+          const median = reads[Math.floor(reads.length / 2)];
+          // band against the published elevation when there is one — fields
+          // missing from the table have no estimate to disagree with, and any
+          // real mesh read already beats the zero fallback their skin drew on
+          if (elevationM > 0 && Math.abs(median - elevationM) > 120) return null;
+          return median;
+        } catch {
+          return null;
+        }
+      };
+      let reanchorPasses = 0;
+      const reanchor = () => {
+        if (viewer.isDestroyed()) return;
+        reanchorPasses += 1;
+        void meshBaseHeight().then((meshBase) => {
+          if (viewer.isDestroyed()) return;
+          if (meshBase !== null && Math.abs(meshBase - staticBaseM) > 2) {
+            for (const stale of staticEntities) {
+              viewer.entities.remove(stale);
+              const at = entities.indexOf(stale);
+              if (at >= 0) entities.splice(at, 1);
+            }
+            staticEntities = [];
+            staticBaseM = meshBase;
+            buildStatics(staticBaseM);
+          }
+          // passes serialise behind the mesh streaming itself — each one
+          // either settles the skin finer or confirms it already sits right
+          if (reanchorPasses < 5) reanchorTimer = window.setTimeout(reanchor, 2_000);
+        });
+      };
+      reanchorTimer = window.setTimeout(reanchor, 2_400);
     }
     if (!tiles) {
       const terminalPosition = Cesium.Cartesian3.fromDegrees(runway.terminal.lon, runway.terminal.lat, 2400);
@@ -1512,38 +1640,6 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
       reducedMotion
         ? mover.restPhase
         : (((performance.now() / 1000 - spawn) / mover.cycleSeconds + mover.offsetPhase) % 1);
-    if (fogged) {
-      // nested shallow ellipsoid volumes: long flat lenses of murk hugging the
-      // surface, densest nearest the ground — the shape radiation fog actually
-      // takes. depth does the work: look across the field and the far end
-      // drowns, look straight down and the thin layer barely veils — exactly
-      // what a tower controller sees on a cat-iii morning.
-      const center = trueFieldCenter(layout);
-      const fogTint = Cesium.Color.fromCssColorString("#dfe4e6");
-      const slabs: Array<{ radii: [number, number, number]; alpha: number }> = [
-        { radii: [7200, 6200, 210], alpha: 0.24 },
-        { radii: [5400, 4600, 130], alpha: 0.3 },
-        { radii: [3600, 3100, 62], alpha: 0.42 },
-      ];
-      for (const [slabIndex, slab] of slabs.entries()) {
-        const slabCenter = Cesium.Cartesian3.fromDegrees(
-          center.lon,
-          center.lat,
-          elevationM + slab.radii[2] * 0.4
-        );
-        entities.push(
-          viewer.entities.add({
-            id: `ops-fog-${opsAirport}-${slabIndex}`,
-            position: slabCenter,
-            ellipsoid: {
-              radii: new Cesium.Cartesian3(slab.radii[0], slab.radii[1], slab.radii[2]),
-              material: fogTint.withAlpha(slab.alpha * fogDensity),
-              outline: false,
-            },
-          })
-        );
-      }
-    }
     // aircraft emerge from murk as they close — the depth cue volumes can't
     // give screen-space billboards. beyond a visibility-scaled range they are
     // gone, like the real thing; on clear days nothing changes.
@@ -1603,6 +1699,19 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
         entityId: mover.id,
         accent: mover.id.includes("arrival") ? "#9fcbd0" : CLEAR_CYAN,
         visible: () => sampleNow().visible,
+        // tiles mode clamps the glyph onto the mesh but the position property
+        // stays unclamped — hand the bracket the mesh-riding anchor instead or
+        // it frames air the geoid-separation away from the rendered aircraft
+        anchorPosition: tiles
+          ? () => {
+              const sample = sampleNow();
+              return Cesium.Cartesian3.fromDegrees(
+                sample.position.lon,
+                sample.position.lat,
+                sample.heightM + staticBaseM
+              );
+            }
+          : undefined,
         label: () => {
           const sample = sampleNow();
           if (!sample.visible) return [];
@@ -1682,6 +1791,7 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     };
     window.addEventListener("keydown", onKey);
     return () => {
+      window.clearTimeout(reanchorTimer);
       window.removeEventListener("keydown", onKey);
       viewer.scene.postRender.removeEventListener(lookListener);
       canvas.removeEventListener("pointerdown", onPointerDown);

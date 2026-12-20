@@ -24,9 +24,9 @@ export function googleMapsKey(): string | null {
 export async function addPhotorealisticTiles(
   viewer: Cesium.Viewer,
   isDisposed: () => boolean
-): Promise<boolean> {
+): Promise<Cesium.Cesium3DTileset | null> {
   const key = googleMapsKey();
-  if (!key) return false;
+  if (!key) return null;
   try {
     // streaming behaviour lifted from gods-eye-view's google3d.js: prefetch
     // tiles along camera flights so transitions never dissolve into blur,
@@ -48,10 +48,15 @@ export async function addPhotorealisticTiles(
         maximumCacheOverflowBytes: 1024 * 1024 * 1024,
       }
     );
-    if (isDisposed()) return false;
+    if (isDisposed()) return null;
+    // the mesh starts hidden: the zoomed-out planet keeps its dark theatre
+    // imagery — photorealism is for airfields, not for the worldview. the ops
+    // tower flips it live; hiding also stops streaming, so the planet costs
+    // nothing while it wears the dark look
+    tileset.show = false;
     viewer.scene.primitives.add(tileset);
-    return true;
+    return tileset;
   } catch {
-    return false;
+    return null;
   }
 }
