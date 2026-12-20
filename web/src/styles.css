@@ -31,7 +31,9 @@
   background: var(--bg-mist);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
-  color-scheme: light;
+  /* the whole product is the dark operations world — without this the browser
+     keeps painting scrollbars, autofill and native control chrome light */
+  color-scheme: dark;
 }
 
 * {
@@ -2583,6 +2585,10 @@ button:disabled {
    ========================================================= */
 :root {
   --world-bg: #030608;
+  /* the base layer above still carries a light --bg-mist root background from
+     the pre-theater theme; if it wins the canvas, rubber-band overscroll and
+     pre-paint frames flash white behind every dark screen */
+  background: var(--world-bg);
   --world-panel: rgba(7, 16, 20, 0.78);
   --world-panel-strong: rgba(8, 18, 22, 0.9);
   --world-line: rgba(232, 225, 211, 0.16);
@@ -3383,6 +3389,32 @@ input:focus-visible {
 .workspace-subpage .chip-filter:hover,
 .workspace-subpage .mode-btn:hover {
   transform: translateY(-1px);
+}
+
+/* press states — a control that does not answer the finger reads as broken.
+   short, transform-only, ease-out: nothing here may jank the ledger */
+.workspace-subpage .btn-primary,
+.workspace-subpage .btn-accent,
+.workspace-subpage .btn-secondary,
+.workspace-subpage .btn-danger,
+.workspace-subpage .btn-success,
+.workspace-subpage .btn-chip,
+.workspace-subpage .chip-filter,
+.workspace-subpage .mode-btn {
+  transition: transform 120ms var(--ease-out), border-color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out), color 160ms var(--ease-out);
+}
+
+.workspace-subpage .btn-primary:active,
+.workspace-subpage .btn-accent:active,
+.workspace-subpage .btn-secondary:active,
+.workspace-subpage .btn-danger:active,
+.workspace-subpage .btn-success:active,
+.workspace-subpage .btn-chip:active,
+.workspace-subpage .chip-filter:active,
+.workspace-subpage .mode-btn:active {
+  transform: scale(0.97);
+  transition-duration: 80ms;
 }
 
 .workspace-subpage .btn-secondary:hover,
@@ -4425,14 +4457,18 @@ input:focus-visible {
   background: rgba(99, 215, 223, 0.08);
 }
 
-/* sub-pages float over the persistent living planet — the globe never dies */
+/* sub-pages float over the persistent living planet — the globe never dies.
+   The veil must be opaque: at 94% the sunlit limb and amber glows smeared
+   through the blur as bright ghost blobs on every ledger — the "sudden white
+   sections" that made rows unreadable. The planet stays alive underneath and
+   greets the return home; it does not get to haunt the reading surface. */
 .workspace-overlay {
   position: fixed;
   inset: 0;
   z-index: 40;
   overflow-y: auto;
-  background: rgba(4, 7, 10, 0.94);
-  backdrop-filter: blur(8px);
+  background: var(--world-bg);
+  overscroll-behavior: contain;
 }
 
 /* aws pipeline ribbon — the architecture as a coherent global system */

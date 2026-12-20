@@ -81,8 +81,17 @@ export default function App() {
     if (window.location.hash !== nextHash) {
       window.history.pushState(null, "", nextHash);
     }
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
   }, []);
+
+  // sub-pages share one persistent overlay element, so its scroll position
+  // survives navigation — without this reset, opening flight alerts from a
+  // half-scrolled city weather ledger lands you mid-page in the wrong ledger.
+  // navigation must teleport, never animate.
+  useEffect(() => {
+    const overlay = document.querySelector(".workspace-overlay");
+    if (overlay) overlay.scrollTop = 0;
+  }, [route]);
 
   useEffect(() => {
     const onNavChange = () => setRoute(readCurrentRoute());

@@ -31,8 +31,17 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport,
           `${airport.icao} ${airport.iata} ${airport.name} ${airport.city}`.toLowerCase().includes(query)
         )
       : WORLD_AIRPORTS;
-    return { total: pool.length, rows: pool.slice(0, DIRECTORY_CAP) };
-  }, [directoryQuery]);
+    // relevance order: the airports this product actually watches come first —
+    // opening the directory to honiara and nuuk when the operation is the
+    // north-india fog belt read as a broken ledger, not a directory
+    const ordered = [...pool].sort((a, b) => {
+      const am = monitoredIcaos.has(a.icao) ? 0 : 1;
+      const bm = monitoredIcaos.has(b.icao) ? 0 : 1;
+      if (am !== bm) return am - bm;
+      return (a.city || a.name).localeCompare(b.city || b.name);
+    });
+    return { total: pool.length, rows: ordered.slice(0, DIRECTORY_CAP) };
+  }, [directoryQuery, monitoredIcaos]);
 
   const filtered = useMemo(() => {
     if (filter === "FOGGY") return airports.filter((airport) => airport.lvp_active);
@@ -128,6 +137,7 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport,
               <th>temp</th>
               <th>fog release</th>
               <th>state</th>
+              <th aria-label="actions" />
             </tr>
           </thead>
           <tbody>
@@ -148,10 +158,19 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport,
                       {airport.lvp_active ? "lvp fog" : "clear"}
                     </span>
                   </td>
+                  <td>
+                    <button
+                      type="button"
+                      className="btn-secondary directory-watch"
+                      onClick={() => onWatchAirport(airport.icao)}
+                    >
+                      watch
+                    </button>
+                  </td>
                 </tr>
                 {showRawMetar && (
                   <tr className="metar-detail-row">
-                    <td colSpan={5}>
+                    <td colSpan={6}>
                       <span>raw metar · {airport.source}</span>
                       <code>{airport.raw_metar}</code>
                     </td>
