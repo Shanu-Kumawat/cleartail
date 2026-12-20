@@ -2697,9 +2697,22 @@ input:focus-visible {
   font-size: 0.68rem;
 }
 
+.conn-pill:hover {
+  background: rgba(232, 225, 211, 0.12);
+  border-color: rgba(232, 225, 211, 0.28);
+  color: var(--bone);
+}
+
 .conn-pill.live {
+  background: rgba(99, 215, 223, 0.12);
   border-color: rgba(99, 215, 223, 0.44);
   color: var(--cyan);
+}
+
+.conn-pill.live:hover {
+  background: rgba(99, 215, 223, 0.2);
+  border-color: rgba(99, 215, 223, 0.65);
+  color: #a8edf2;
 }
 
 .conn-dot.on {
@@ -5000,6 +5013,12 @@ input:focus-visible {
   background: var(--world-line);
 }
 
+.workspace-subpage .chat-log {
+  background: rgba(3, 6, 8, 0.72);
+  border: 1px solid var(--world-line);
+  border-radius: 6px;
+}
+
 .workspace-subpage .chat-msg {
   border: 1px solid var(--world-line);
   color: var(--bone);
@@ -5132,4 +5151,50 @@ input:focus-visible {
   background: rgba(242, 163, 60, 0.16);
   border-color: rgba(242, 163, 60, 0.55);
   color: var(--amber);
+}
+
+.workspace-subpage .mode-switch {
+  background: rgba(3, 6, 8, 0.72);
+  border: 1px solid var(--world-line);
+  border-radius: 5px;
+}
+
+.workspace-subpage .btn-secondary:hover:not(:disabled),
+.workspace-subpage .btn-chip:hover:not(:disabled),
+.workspace-subpage .chip-filter:hover:not(:disabled) {
+  background: rgba(232, 225, 211, 0.08);
+  border-color: var(--world-line-strong);
+  color: var(--bone);
+}
+
+.workspace-subpage .choice-card {
+  background: rgba(10, 22, 28, 0.78);
+  border: 1px solid var(--world-line);
+  color: var(--bone);
+}
+
+.workspace-subpage .choice-card.safe {
+  border-color: rgba(105, 217, 155, 0.42);
+  background: linear-gradient(180deg, rgba(105, 217, 155, 0.1) 0%, rgba(10, 22, 28, 0.85) 100%);
+}
+
+.workspace-subpage .choice-card.risky {
+  border-color: rgba(255, 93, 93, 0.45);
+  background: linear-gradient(180deg, rgba(255, 93, 93, 0.11) 0%, rgba(10, 22, 28, 0.85) 100%);
+}
+
+.workspace-subpage .terminal-verdict.allow {
+  border-color: rgba(105, 217, 155, 0.45);
+  background: linear-gradient(180deg, rgba(105, 217, 155, 0.12) 0%, rgba(7, 16, 20, 0.88) 75%);
+}
+
+.workspace-subpage .terminal-verdict.deny {
+  border-color: rgba(255, 93, 93, 0.48);
+  background: linear-gradient(180deg, rgba(255, 93, 93, 0.13) 0%, rgba(7, 16, 20, 0.88) 75%);
+}
+
+.workspace-subpage .cedar-policy-chip {
+  background: rgba(99, 215, 223, 0.1);
+  border: 1px solid rgba(99, 215, 223, 0.34);
+  color: var(--cyan);
 }
