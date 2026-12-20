@@ -7,7 +7,7 @@
  */
 
 import * as Cesium from "cesium";
-import { clampToViewport, cornerBracketSegments, tagLayout, targetFacingCamera } from "./detectionOverlay";
+import { cornerBracketSegments, tagLayout, targetFacingCamera } from "./detectionOverlay";
 
 export interface DetectionTarget {
   entityId: string;
@@ -15,11 +15,15 @@ export interface DetectionTarget {
   label: () => string[];
   /** css color for the bracket strokes */
   accent: string;
+  /**
+   * false culls the bracket outright — a bracket over an invisible entity
+   * frames empty air, which reads as a broken detection, not a hidden one
+   */
+  visible?: () => boolean;
 }
 
 const BRACKET_SIZE_PX = 30;
 const BRACKET_ARM_PX = 9;
-const HIDE_PAD_PX = 80;
 
 export class DetectionOverlayManager {
   private canvas: HTMLCanvasElement;
@@ -95,6 +99,10 @@ export class DetectionOverlayManager {
     ctx.font = "9px 'IBM Plex Mono', 'SFMono-Regular', Menlo, monospace";
     ctx.textBaseline = "bottom";
 
+    const hostRect = this.canvas.parentElement?.getBoundingClientRect();
+    const hostX = hostRect?.left ?? 0;
+    const hostY = hostRect?.top ?? 0;
+
     for (const target of this.targets) {
       const entity = this.viewer.entities.getById(target.entityId);
       if (!entity || !entity.position || entity.show === false) continue;
@@ -103,26 +111,49 @@ export class DetectionOverlayManager {
       if (!targetFacingCamera([position.x, position.y, position.z], cameraXyz)) continue;
       const windowPosition = Cesium.SceneTransforms.worldToWindowCoordinates(scene, position);
       if (!windowPosition) continue;
-      const { x, y } = windowPosition;
-      if (x < -HIDE_PAD_PX || y < -HIDE_PAD_PX || x > width + HIDE_PAD_PX || y > height + HIDE_PAD_PX) continue;
-      const [cx, cy] = clampToViewport(x, y, width, height, BRACKET_SIZE_PX);
+      if (target.visible && !target.visible()) continue;
+      const x = windowPosition.x - hostX;
+      const y = windowPosition.y - hostY;
+      // offscreen targets are culled outright — clamping brackets to the window
+      // edge reads as broken UI, not as a tactical edge indicator
+      if (x < 0 || y < 0 || x > width || y > height) continue;
+      const cx = x;
+      const cy = y;
 
-      ctx.strokeStyle = target.accent;
-      ctx.globalAlpha = 0.92;
+      // dark underpass first: over bright photogrammetry a bare cyan hairline
+      // vanishes. real machine-vision overlays always carry contrast backing.
+      ctx.strokeStyle = "rgba(2, 6, 8, 0.72)";
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 3;
       ctx.beginPath();
       for (const seg of cornerBracketSegments(cx, cy, BRACKET_SIZE_PX, BRACKET_ARM_PX)) {
         ctx.moveTo(seg.x1 + 0.5, seg.y1 + 0.5);
         ctx.lineTo(seg.x2 + 0.5, seg.y2 + 0.5);
       }
       ctx.stroke();
+      ctx.strokeStyle = target.accent;
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
       const lines = target.label();
       if (lines.length > 0) {
         const layout = tagLayout(cx, cy, BRACKET_SIZE_PX, lines);
+        const upper = layout.lines.map((line) => line.toUpperCase());
+        // backing plate — text over sunlit concrete is unreadable without it
+        const widest = Math.max(...upper.map((line) => ctx.measureText(line).width));
+        const plateX = layout.anchorX - 3;
+        // bottom baseline: first line bottom at anchorY+2, each extra line
+        // steps +10 — plate must cover anchorY-7 through the final line bottom
+        const plateTop = layout.anchorY - 10;
+        const plateBottom = layout.anchorY + 4 + (upper.length - 1) * 10;
+        ctx.fillStyle = "rgba(2, 6, 8, 0.62)";
+        ctx.globalAlpha = 1;
+        ctx.fillRect(plateX, plateTop, widest + 8, plateBottom - plateTop);
         ctx.fillStyle = target.accent;
         ctx.globalAlpha = 0.95;
-        layout.lines.forEach((line, index) => {
-          ctx.fillText(line.toUpperCase(), layout.anchorX, layout.anchorY + 2 + index * 10);
+        upper.forEach((line, index) => {
+          ctx.fillText(line, layout.anchorX + 1, layout.anchorY + 2 + index * 10);
         });
       }
     }

@@ -95,17 +95,3 @@ export function tagLayout(x: number, y: number, size: number, lines: string[]): 
     lines,
   };
 }
-
-/** Keep brackets on-screen: clamp a center point inside the viewport with padding. */
-export function clampToViewport(
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  pad: number
-): [number, number] {
-  return [
-    Math.min(Math.max(x, pad), Math.max(pad, width - pad)),
-    Math.min(Math.max(y, pad), Math.max(pad, height - pad)),
-  ];
-}

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  clampToViewport,
   cornerBracketSegments,
   tagLayout,
   targetFacingCamera,
@@ -52,9 +51,4 @@ test("tag anchors right of the top-right corner", () => {
   assert.equal(layout.anchorX, 126);
   assert.equal(layout.anchorY, 80);
   assert.deepEqual(layout.lines, ["IGO6021", "240KT"]);
-});
-
-test("clamp keeps off-screen centers inside the padded viewport", () => {
-  assert.deepEqual(clampToViewport(-50, 5000, 800, 600, 30), [30, 570]);
-  assert.deepEqual(clampToViewport(400, 300, 800, 600, 30), [400, 300]);
 });
