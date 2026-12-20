@@ -1,19 +1,38 @@
 import { Fragment, useMemo, useState } from "react";
 import observedRotationsFixture from "../../../contracts/fixtures/observed_rotations.json";
 import { formatVisibility } from "../globe/operationalFormat";
+import { WORLD_AIRPORTS } from "../globe/worldTheater";
+import { WORLD_RUNWAYS } from "../globe/worldRunways";
 import type { AirportStatus } from "../types/cleartail";
 
 interface AirportsPageProps {
   airports: AirportStatus[];
   fromLiveApi: boolean;
   onRefresh: () => void;
+  onWatchAirport: (icao: string) => void;
+  onBack: () => void;
 }
 
 type FilterView = "ALL" | "FOGGY";
 
-export function AirportsPage({ airports, fromLiveApi, onRefresh }: AirportsPageProps) {
+const DIRECTORY_CAP = 60;
+
+export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport, onBack }: AirportsPageProps) {
   const [filter, setFilter] = useState<FilterView>("ALL");
   const [showRawMetar, setShowRawMetar] = useState(false);
+  const [directoryQuery, setDirectoryQuery] = useState("");
+
+  const monitoredIcaos = useMemo(() => new Set(airports.map((airport) => airport.icao)), [airports]);
+
+  const directoryMatches = useMemo(() => {
+    const query = directoryQuery.trim().toLowerCase();
+    const pool = query
+      ? WORLD_AIRPORTS.filter((airport) =>
+          `${airport.icao} ${airport.iata} ${airport.name} ${airport.city}`.toLowerCase().includes(query)
+        )
+      : WORLD_AIRPORTS;
+    return { total: pool.length, rows: pool.slice(0, DIRECTORY_CAP) };
+  }, [directoryQuery]);
 
   const filtered = useMemo(() => {
     if (filter === "FOGGY") return airports.filter((airport) => airport.lvp_active);
@@ -24,13 +43,17 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh }: AirportsPageP
 
   return (
     <div className="page-stack airports-page">
+      <button type="button" className="btn-secondary back-button" onClick={onBack} aria-label="back to the world theater">
+        ← back to the world
+      </button>
       <div className="page-header">
         <div>
           <h1>airport fog ledger</h1>
           <p className="muted-sm">
             {foggyCount > 0
               ? `${foggyCount} of ${airports.length} monitored airports are in low-visibility operations.`
-              : `all ${airports.length} monitored airports are visually clear.`}
+              : `all ${airports.length} monitored airports are visually clear.`}{" "}
+the world theater carries {WORLD_AIRPORTS.length.toLocaleString()} airports — every one watchable on the globe. directory below.
           </p>
         </div>
         <div className="header-actions">
@@ -110,6 +133,80 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh }: AirportsPageP
           </tbody>
         </table>
       </div>
+
+      <section className="world-directory" aria-label="Worldwide airport directory">
+        <div className="page-header">
+          <div>
+            <h2>worldwide airport directory</h2>
+            <p className="muted-sm">
+              every airport in the theater — positions and runway geometry are real (ourairports, public domain);
+              outside the monitored set no operational state is known. watch drops you into its tower view.
+            </p>
+          </div>
+          <span className="tag">OURAIRPORTS_GEOGRAPHIC_THEATER</span>
+        </div>
+        <div className="directory-search">
+          <input
+            type="search"
+            value={directoryQuery}
+            onChange={(event) => setDirectoryQuery(event.target.value)}
+            placeholder={`search ${WORLD_AIRPORTS.length.toLocaleString()} airports — try "kennedy", "london", "kjfk"`}
+            aria-label="Search worldwide airports"
+          />
+          <span className="muted-sm">
+            showing {directoryMatches.rows.length} of {directoryMatches.total.toLocaleString()}
+            {directoryMatches.total !== WORLD_AIRPORTS.length ? ` matches` : " airports"}
+          </span>
+        </div>
+        <div className="table-scroll directory-scroll">
+          <table className="ops-table airport-directory">
+            <thead>
+              <tr>
+                <th>airport</th>
+                <th>city</th>
+                <th>runways</th>
+                <th>state</th>
+                <th aria-label="actions" />
+              </tr>
+            </thead>
+            <tbody>
+              {directoryMatches.rows.map((airport) => {
+                const runways = WORLD_RUNWAYS[airport.icao] ?? [];
+                const monitored = monitoredIcaos.has(airport.icao);
+                return (
+                  <tr key={airport.icao} className="ledger-row">
+                    <td>
+                      <div className="airport-cell">
+                        <strong>
+                          {airport.icao}
+                          {airport.iata ? <span className="iata-tag">{airport.iata}</span> : null}
+                        </strong>
+                        <span>{airport.name.toLowerCase()}</span>
+                      </div>
+                    </td>
+                    <td className="mono">{airport.city.toLowerCase() || "—"}</td>
+                    <td className="mono">
+                      {runways.length > 0
+                        ? `${runways.length} × max ${Math.max(...runways.map((runway) => runway[3])).toLocaleString()} ft`
+                        : "unsurveyed"}
+                    </td>
+                    <td>
+                      <span className={`status-pill ${monitored ? "allow" : ""}`}>
+                        {monitored ? "monitored" : "geographic only"}
+                      </span>
+                    </td>
+                    <td>
+                      <button type="button" className="btn-secondary directory-watch" onClick={() => onWatchAirport(airport.icao)}>
+                        watch
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section className="rotation-evidence" aria-label="Observed tail rotation evidence">
         <div className="page-header">

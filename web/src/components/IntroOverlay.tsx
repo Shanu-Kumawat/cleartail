@@ -54,7 +54,7 @@ export function IntroOverlay() {
           reconstructed from real weather and real observed aircraft movement.
         </p>
         <p className="intro-hint">
-          hover an airport — watch it — enter the cockpit of a departing aircraft
+          type your flight in the panel — hover any airport — click a plane to ride its cockpit
         </p>
         <button type="button" className="intro-enter" onClick={dismiss}>
           enter

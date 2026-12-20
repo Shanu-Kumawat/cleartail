@@ -3273,3 +3273,257 @@ input:focus-visible {
   line-height: 1.6;
   color: rgba(232, 225, 211, 0.5);
 }
+
+/* restructured strip: verdict-first hierarchy, plain-language why, quiet scenarios */
+.strip-outcome {
+  margin-top: 0.95rem;
+  padding: 0.8rem 0 0.65rem;
+  border-top: 1px solid var(--world-line);
+  border-bottom: 1px solid var(--world-line);
+}
+
+.strip-outcome .strip-delay {
+  margin-top: 0;
+  padding: 0;
+  border: none;
+}
+
+.strip-outcome .strip-verdict {
+  margin-top: 0.45rem;
+}
+
+.strip-why {
+  margin-top: 0.85rem;
+}
+
+.strip-explainer {
+  margin: 0 0 0.7rem;
+  font-size: 0.83rem;
+  line-height: 1.45;
+  color: var(--bone-dim);
+}
+
+.strip-rotation {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.rotation-row {
+  grid-template-columns: 3.2rem 1fr auto auto auto;
+}
+
+.rotation-row.fogged {
+  background: rgba(219, 148, 60, 0.07);
+  border-radius: 3px;
+}
+
+.rotation-fog {
+  font-family: var(--mono);
+  font-style: normal;
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--amber);
+  border: 1px solid rgba(219, 148, 60, 0.45);
+  border-radius: 2px;
+  padding: 0.05rem 0.25rem;
+}
+
+.strip-scenarios {
+  margin-top: 0.85rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--world-line);
+}
+
+.scenarios-label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+  margin-bottom: 0.4rem;
+}
+
+.strip-scenarios .flight-picker {
+  margin-top: 0;
+}
+
+/* worldwide airport directory */
+.world-directory {
+  margin-top: 2rem;
+}
+
+.directory-search {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  margin-bottom: 0.7rem;
+}
+
+.directory-search input {
+  flex: 1;
+  max-width: 480px;
+  background: rgba(7, 16, 20, 0.72);
+  border: 1px solid var(--world-line);
+  border-radius: 4px;
+  color: var(--bone);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  padding: 0.5rem 0.7rem;
+  outline: none;
+}
+
+.directory-search input:focus {
+  border-color: rgba(232, 225, 211, 0.4);
+}
+
+.directory-search input::placeholder {
+  color: var(--bone-faint);
+}
+
+.directory-scroll {
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.iata-tag {
+  margin-left: 0.45rem;
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  color: var(--bone-faint);
+  border: 1px solid var(--world-line);
+  border-radius: 2px;
+  padding: 0.05rem 0.28rem;
+  vertical-align: middle;
+}
+
+.directory-watch {
+  font-size: 0.68rem;
+  padding: 0.25rem 0.7rem;
+}
+
+/* flight search — the product's front door */
+.flight-search {
+  position: relative;
+  margin-top: 0.8rem;
+}
+
+.flight-search input {
+  width: 100%;
+  box-sizing: border-box;
+  background: rgba(232, 225, 211, 0.05);
+  border: 1px solid rgba(232, 225, 211, 0.22);
+  border-radius: 4px;
+  color: var(--bone);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  padding: 0.62rem 0.75rem;
+  outline: none;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.flight-search input::placeholder {
+  color: var(--bone-faint);
+}
+
+.flight-search input:focus {
+  border-color: rgba(232, 225, 211, 0.55);
+  background: rgba(232, 225, 211, 0.08);
+}
+
+.flight-search-results {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  background: rgba(7, 16, 20, 0.97);
+  border: 1px solid rgba(232, 225, 211, 0.2);
+  border-radius: 5px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  max-height: 320px;
+  overflow-y: auto;
+  animation: flight-search-in 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes flight-search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.flight-search-results button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: baseline;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.5rem 0.55rem;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  color: var(--bone-dim);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.flight-search-results button.highlighted {
+  background: rgba(232, 225, 211, 0.09);
+  color: var(--bone);
+}
+
+.flight-search-results button strong {
+  color: var(--bone);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.flight-search-results button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.flight-search-results button em {
+  font-style: normal;
+  font-size: 0.58rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+.flight-search-results button[aria-selected="true"] em {
+  color: var(--amber);
+}
+
+.flight-search-empty {
+  padding: 0.7rem 0.6rem;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--bone-dim);
+}
+
+/* taller strip must never overflow small viewports */
+.flight-strip {
+  max-height: calc(100vh - 96px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.back-button {
+  align-self: flex-start;
+  margin-bottom: 14px;
+  letter-spacing: 0.08em;
+}

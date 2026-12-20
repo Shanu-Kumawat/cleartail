@@ -14,7 +14,7 @@ import { AuditPage } from "./components/AuditPage";
 import { AirfieldWorld } from "./components/AirfieldWorld";
 import { CopilotPage } from "./components/CopilotPage";
 import { GateHoldTab } from "./components/GateHoldTab";
-import { IntroOverlay } from "./components/IntroOverlay";
+import { HeroSection } from "./components/HeroSection";
 import { Navbar } from "./components/Navbar";
 import {
   buildMockAirports,
@@ -63,6 +63,7 @@ export default function App() {
   const [cascade, setCascade] = useState<CascadeResponse>(() =>
     buildMockCascade("6E-214", "delhi_meltdown")
   );
+  const [globeSelectedIcao, setGlobeSelectedIcao] = useState(cascade.hops[0]?.airport ?? "VIDP");
   const [airports, setAirports] = useState<AirportStatus[]>(() =>
     buildMockAirports("delhi_meltdown")
   );
@@ -140,9 +141,12 @@ export default function App() {
     setAutoGateHoldToken((n) => n + 1);
   };
 
+  const handleDiscoverRadar = () => {
+    document.getElementById("radar-workspace")?.scrollIntoView({ behavior: "smooth" });
+  };
+
   return (
     <div className="app-shell">
-      <IntroOverlay />
       <Navbar
         route={route}
         onNavigate={navigate}
@@ -153,6 +157,14 @@ export default function App() {
         onToggleApiTarget={handleToggleApiTarget}
       />
 
+      {route === "/radar" && (
+        <HeroSection
+          cascade={cascade}
+          onDiscoverRadar={handleDiscoverRadar}
+          onStartWatch={handleOpenGateHold}
+        />
+      )}
+
       <main id="radar-workspace" className="world-main">
         <AirfieldWorld
           flight={flight}
@@ -162,6 +174,8 @@ export default function App() {
           loading={loading}
           onOpenGateHold={handleOpenGateHold}
           onNavigate={navigate}
+          selectedIcao={globeSelectedIcao}
+          onSelectAirportIcao={setGlobeSelectedIcao}
         />
       </main>
 
@@ -174,6 +188,11 @@ export default function App() {
             airports={airports}
             fromLiveApi={airportsFromLive}
             onRefresh={() => void refreshRadar(flight, mode)}
+            onBack={() => navigate("/radar")}
+            onWatchAirport={(icao) => {
+              setGlobeSelectedIcao(icao);
+              navigate("/radar");
+            }}
           />
         )}
 
