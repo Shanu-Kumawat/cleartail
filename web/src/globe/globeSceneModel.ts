@@ -126,7 +126,7 @@ function buildTraffic(points: Record<string, GeoPoint>): {
       phase: ((legIndex * 37 + slot * 53) % 100) / 100,
       speedPerSecond: 0.008 + ((legIndex + slot) % 5) * 0.0018,
       direction: ((legIndex + slot) % 2 === 0 ? 1 : -1) as 1 | -1,
-      pixelSize: slot === 0 ? 19 : 16,
+      pixelSize: slot === 0 ? 12 : 10,
     }))
   );
   return { trafficLegs, trafficAircraft };
@@ -181,7 +181,7 @@ function buildWorldTraffic(): {
       phase: ((legIndex * 41 + slot * 57) % 100) / 100,
       speedPerSecond: 0.006 + ((legIndex + slot) % 5) * 0.0016,
       direction: ((legIndex + slot) % 2 === 0 ? 1 : -1) as 1 | -1,
-      pixelSize: 13,
+      pixelSize: 9,
     }));
   });
   return { worldTrafficLegs: legs, worldTrafficAircraft: aircraft };

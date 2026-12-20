@@ -9,7 +9,11 @@ import { buildGlobeSceneModel, RUNWAY_BEARINGS, type GlobeSceneModel } from "./g
 import { arcDotPositions, offsetPoint, runwayGeometry } from "./globeGeometry";
 import { cameraFocusForViewport } from "./globeCamera";
 import { airportPointFor } from "./airportGeo";
-import { opsCameraView, takeoffSample, taxiSample } from "./airportOps";
+import { addPhotorealisticTiles } from "./photorealisticTiles";
+import { WORLD_AIRPORT_ELEVATIONS_M, WORLD_RUNWAYS } from "./worldRunways";
+import { arrivalSample, dioramaLayout, opsCameraView, parkedSpots, takeoffSample, taxiSample } from "./airportOps";
+import { trueCameraView, trueFieldCenter, trueFieldLayout } from "./trueField";
+import { opsCallsign } from "./opsCallsigns";
 import {
   createWeatherLayerSession,
   type WeatherLayerSession,
@@ -18,6 +22,8 @@ import {
 import { bearingFromSamples, chaseViewForSample, type ChaseMode, type MovingCraftSample } from "./chaseCamera";
 import { DetectionOverlayManager } from "./detectionOverlayManager";
 import { dragLook, easeLook, keyLook, type LookState } from "./towerLook";
+import { BASE_FOV_RAD, continuousTargetFov, easeFov, stepFov, zoomFactor } from "./opticalZoom";
+import { nearestWithinPx, surfacePointVisible } from "./screenPick";
 
 interface TrackingState {
   entityId: string;
@@ -418,24 +424,14 @@ function renderScene(
   for (const [index, leg] of sceneModel.legs.entries()) {
     const warm = leg.fogged ? Cesium.Color.fromCssColorString(AMBER) : Cesium.Color.fromCssColorString(CLEAR_CYAN);
     viewer.entities.add({
-      id: `rotation-ribbon-${index}-${leg.from}-${leg.to}`,
-      corridor: {
-        positions: Cesium.Cartesian3.fromDegreesArray(groundPositions(leg.positions)),
-        width: leg.ribbonWidthM,
-        height: leg.ribbonHeightM,
-        material: warm.withAlpha(leg.fogged ? 0.34 : 0.2),
-        outline: false,
-      },
-    });
-    viewer.entities.add({
       id: `rotation-leg-${index}-${leg.from}-${leg.to}`,
       polyline: {
         positions: Cesium.Cartesian3.fromDegreesArrayHeights(cartesianArray(leg.positions)),
-        width: leg.fogged ? 8.5 : 6.2,
+        width: leg.fogged ? 4.5 : 3.5,
         arcType: Cesium.ArcType.NONE,
         material: new Cesium.PolylineGlowMaterialProperty({
-          color: warm.withAlpha(leg.fogged ? 0.95 : 0.74),
-          glowPower: leg.fogged ? 0.2 : 0.12,
+          color: warm.withAlpha(leg.fogged ? 0.88 : 0.66),
+          glowPower: leg.fogged ? 0.09 : 0.07,
         }),
       },
     });
@@ -508,6 +504,7 @@ function renderScene(
       position: Cesium.Cartesian3.fromDegrees(airport.lon, airport.lat, 200),
       pixelSize: 2.6,
       color: worldPointColor,
+      id: { icao: airport.icao },
     });
   }
   viewer.scene.primitives.add(worldPoints);
@@ -558,8 +555,8 @@ function renderScene(
       }, false),
       billboard: {
         image: aircraftImage,
-        width: 38,
-        height: 38,
+        width: 20,
+        height: 20,
         rotation: new Cesium.CallbackProperty(() => -Cesium.Math.toRadians(sampleAt().bearingDeg), false),
       },
     });
@@ -567,28 +564,47 @@ function renderScene(
 }
 
 function setupBaseLayers(viewer: Cesium.Viewer, isDisposed: () => boolean): void {
+  // the darkened imagery exists for the no-tiles fallback look. once google's
+  // photogrammetry mesh is live it IS the base — wherever a tile is still
+  // streaming, the mesh's own coarse lod shows through instead. letting the
+  // near-black fallback imagery poke through mesh gaps is what read as
+  // "brown-black patchwork" when panning. gods-eye ships the same setup:
+  // no imagery base layer under the tileset at all.
+  const dark = (layer: Cesium.ImageryLayer, brightness: number, contrast: number, saturation: number, gamma?: number) => {
+    layer.brightness = brightness;
+    layer.contrast = contrast;
+    layer.saturation = saturation;
+    if (gamma !== undefined) layer.gamma = gamma;
+  };
   Cesium.ArcGisMapServerImageryProvider.fromUrl(
     "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer",
     { enablePickFeatures: false }
   )
     .then((provider) => {
       if (isDisposed()) return;
+      // tiles already live? never add the dark base at all
+      if (tilesActiveGlobally(viewer)) return;
       const layer = viewer.imageryLayers.addImageryProvider(provider);
-      layer.brightness = 0.54;
-      layer.contrast = 1.18;
-      layer.saturation = 0.34;
-      layer.gamma = 0.86;
+      if (!tilesActiveGlobally(viewer)) dark(layer, 0.54, 1.18, 0.34, 0.86);
     })
     .catch(() => {
       if (isDisposed()) return;
+      if (tilesActiveGlobally(viewer)) return;
       const layer = viewer.imageryLayers.addImageryProvider(
         new Cesium.OpenStreetMapImageryProvider({ url: "https://tile.openstreetmap.org/" })
       );
-      layer.brightness = 0.32;
-      layer.contrast = 1.25;
-      layer.saturation = 0.3;
+      if (!tilesActiveGlobally(viewer)) dark(layer, 0.32, 1.25, 0.3);
     });
 
+}
+
+/** the photorealistic tileset, if the viewer carries it — the mesh is the base */
+function tilesActiveGlobally(viewer: Cesium.Viewer): boolean {
+  for (let index = 0; index < viewer.scene.primitives.length; index += 1) {
+    const primitive = viewer.scene.primitives.get(index);
+    if (primitive instanceof Cesium.Cesium3DTileset) return true;
+  }
+  return false;
 }
 
 function GlobeFallback({ sceneModel }: { sceneModel: GlobeSceneModel }) {
@@ -657,17 +673,29 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
   const hudAltRef = useRef<HTMLSpanElement | null>(null);
   const hudHdgRef = useRef<HTMLSpanElement | null>(null);
   const hudPrevRef = useRef<{ sample: MovingCraftSample; atMs: number } | null>(null);
+  const zoomRef = useRef<HTMLSpanElement | null>(null);
+  const cockpitLookRef = useRef<{ target: LookState; current: LookState; lastFrameMs: number }>({
+    target: { yawDeg: 0, pitchDeg: 0 },
+    current: { yawDeg: 0, pitchDeg: 0 },
+    lastFrameMs: 0,
+  });
+  const hudLadderRef = useRef<HTMLDivElement | null>(null);
   const hoverRef = useRef<typeof onHoverAirport>(onHoverAirport);
   hoverRef.current = onHoverAirport;
   const selectRef = useRef(onSelectAirport);
   const weatherSessionRef = useRef<WeatherLayerSession | null>(null);
+  const tilesActiveRef = useRef(false);
   const reducedMotion = useReducedMotion();
   const [failed, setFailed] = useState(false);
   const [tracking, setTracking] = useState<TrackingState | null>(null);
   const trackingRef = useRef<TrackingState | null>(null);
+  const opsRef = useRef<string | null>(opsAirport ?? null);
+  opsRef.current = opsAirport ?? null;
   const prevSampleRef = useRef<MovingCraftSample | null>(null);
   const sceneModel = useMemo(() => buildGlobeSceneModel(airports, cascade), [airports, cascade]);
-  const defaultToggles = useMemo(() => ({ wind: true, rain: true, cloud: true, humidity: true }), []);
+  // wind alone defaults on: the animated streamlines carry the weather story
+  // without veiling the earth. rain and cloud are deliberate opt-in overlays.
+  const defaultToggles = useMemo(() => ({ wind: true, rain: false, cloud: false }), []);
   const activeToggles = weatherToggles ?? defaultToggles;
 
   useEffect(() => {
@@ -678,6 +706,36 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
   useEffect(() => {
     selectRef.current = onSelectAirport;
   }, [onSelectAirport]);
+
+  // picking a flight must visibly move the world — a silent redraw of the
+  // cascade thread reads as if nothing happened. frame the new rotation.
+  const prevFlightRef = useRef(cascade.flight);
+  useEffect(() => {
+    if (prevFlightRef.current === cascade.flight) return;
+    prevFlightRef.current = cascade.flight;
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.isDestroyed()) return;
+    if (opsRef.current || trackingRef.current) return;
+    const points = cascade.hops
+      .map((hop) => airportPointFor(hop.airport))
+      .filter((point): point is NonNullable<typeof point> => Boolean(point));
+    if (points.length === 0) return;
+    const latC = points.reduce((sum, point) => sum + point.lat, 0) / points.length;
+    const lonC = points.reduce((sum, point) => sum + point.lon, 0) / points.length;
+    const latSpan = Math.max(...points.map((point) => point.lat)) - Math.min(...points.map((point) => point.lat));
+    const lonSpan = Math.max(...points.map((point) => point.lon)) - Math.min(...points.map((point) => point.lon));
+    const spanM = Math.max(latSpan, lonSpan) * 111_000;
+    const height = Math.max(1_600_000, spanM * 1.6);
+    viewer.camera.flyTo({
+      destination: Cesium.Cartesian3.fromDegrees(lonC, latC, height),
+      orientation: {
+        heading: Cesium.Math.toRadians(0),
+        pitch: Cesium.Math.toRadians(-90),
+        roll: 0,
+      },
+      duration: 2.4,
+    });
+  }, [cascade]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -716,6 +774,9 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
         },
       });
       viewerRef.current = viewer;
+      // verification harness handle — lets headless checks project entity
+      // positions instead of guessing at click coordinates
+      (window as unknown as { __ctViewer?: Cesium.Viewer }).__ctViewer = viewer;
       if (host.parentElement) {
         detectionRef.current = new DetectionOverlayManager(viewer, host.parentElement);
       }
@@ -765,18 +826,64 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
       window.addEventListener("cleartail:enter", swoop, { once: true });
       swoopFallback = window.setTimeout(swoop, 2600);
       setupBaseLayers(viewer, () => disposed);
+      void addPhotorealisticTiles(viewer, () => disposed).then((active) => {
+        tilesActiveRef.current = active;
+        if (!active || viewer.isDestroyed()) return;
+        // the mesh is the base now — drop the darkened fallback imagery so it
+        // can never show through streaming gaps as dead black-brown patches
+        for (let index = viewer.imageryLayers.length - 1; index >= 0; index -= 1) {
+          viewer.imageryLayers.remove(viewer.imageryLayers.get(index), true);
+        }
+      });
       let lastHoverIcao: string | null = null;
       handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+      // clicking an airport must move the world, not just open a panel — a silent
+      // readout makes the globe feel dead. tower/cockpit own the camera when active.
+      const flyToAirport = (icao: string) => {
+        if (opsRef.current || trackingRef.current) return;
+        const point = airportPointFor(icao);
+        if (!point) return;
+        window.clearTimeout(swoopFallback);
+        window.removeEventListener("cleartail:enter", swoop);
+        viewer.camera.flyTo({
+          destination: Cesium.Cartesian3.fromDegrees(point.lon, point.lat, 700_000),
+          orientation: {
+            heading: Cesium.Math.toRadians(0),
+            pitch: Cesium.Math.toRadians(-90),
+            roll: 0,
+          },
+          duration: 2.2,
+        });
+      };
       handler.setInputAction((event: Cesium.ScreenSpaceEventHandler.PositionedEvent) => {
-        const pickedObjects = viewer.scene.drillPick(event.position) as Array<{ id?: Cesium.Entity }>;
+        const pickedObjects = viewer.scene.drillPick(event.position) as Array<{
+          id?: Cesium.Entity | { icao?: string };
+          primitive?: unknown;
+        }>;
         let handled = false;
         for (const picked of pickedObjects) {
+          // world theater airports are point primitives, not entities — their
+          // pick payload carries the icao directly
+          const primitiveId = picked?.id;
+          if (
+            primitiveId &&
+            !(primitiveId instanceof Cesium.Entity) &&
+            typeof primitiveId === "object" &&
+            typeof primitiveId.icao === "string"
+          ) {
+            selectRef.current?.(primitiveId.icao);
+            flyToAirport(primitiveId.icao);
+            handled = true;
+            break;
+          }
           const entity = picked?.id;
           if (!(entity instanceof Cesium.Entity)) continue;
           const entityId = entity.id;
           if (
             typeof entityId === "string" &&
-            (entityId.startsWith("ops-takeoff-") || entityId.startsWith("ops-taxi-"))
+            entityId.startsWith("ops-takeoff-") ||
+            entityId.startsWith("ops-taxi-") ||
+            entityId.startsWith("ops-arrival-")
           ) {
             setTracking({ entityId, mode: "cockpit" });
             handled = true;
@@ -792,8 +899,64 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
           const icao = entity.properties?.icao?.getValue(Cesium.JulianDate.now()) as string | undefined;
           if (icao) {
             selectRef.current?.(icao);
+            flyToAirport(icao);
             handled = true;
             break;
+          }
+        }
+        if (!handled) {
+          // proximity picking: exact primitive hits miss fast aircraft and
+          // two-pixel airport dots — users aim at the screen region instead
+          // mouse events are canvas-relative but worldToWindowCoordinates is
+          // window-relative — the canvas sits below the navbar, so without
+          // this correction every proximity test is off by the offset
+          const canvasRect = viewer.scene.canvas.getBoundingClientRect();
+          const canvasX = event.position.x + canvasRect.left;
+          const canvasY = event.position.y + canvasRect.top;
+          const projectEntity = (entityId: string) => {
+            const entity = viewer.entities.getById(entityId);
+            if (!entity?.position) return null;
+            // aircraft in the hidden repositioning leg must not be clickable —
+            // entering a cockpit you cannot see feels like a bug
+            const tint = entity.billboard?.color?.getValue(Cesium.JulianDate.now()) as Cesium.Color | undefined;
+            if (tint && tint.alpha < 0.05) return null;
+            const cartesian = entity.position.getValue(Cesium.JulianDate.now());
+            if (!cartesian) return null;
+            const win = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, cartesian);
+            return win ? { key: entityId, x: win.x, y: win.y } : null;
+          };
+          if (opsRef.current) {
+            const moverIds = viewer.entities.values
+              .map((entity) => String(entity.id ?? ""))
+              .filter((id) => /^ops-(takeoff|arrival|taxi)/.test(id));
+            const candidates = moverIds.map(projectEntity).filter((c): c is NonNullable<typeof c> => c !== null);
+            const hit = nearestWithinPx(candidates, canvasX, canvasY, 64);
+            if (hit) {
+              setTracking({ entityId: hit, mode: "cockpit" });
+              handled = true;
+            }
+          }
+          if (!handled) {
+            const candidates: Array<{ key: string; x: number; y: number }> = [];
+            const cameraPosition = viewer.camera.position;
+            for (const airport of sceneModel.worldAirports) {
+              const cartesian = Cesium.Cartesian3.fromDegrees(airport.lon, airport.lat, 200);
+              // skip the far side of the planet: without the horizon test
+              // occluded airports project through the globe and steal clicks
+              if (!surfacePointVisible(
+                [cartesian.x, cartesian.y, cartesian.z],
+                [cameraPosition.x, cameraPosition.y, cameraPosition.z],
+                6_360_000
+              )) continue;
+              const win = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, cartesian);
+              if (win) candidates.push({ key: airport.icao, x: win.x, y: win.y });
+            }
+            const hit = nearestWithinPx(candidates, canvasX, canvasY, 28);
+            if (hit) {
+              selectRef.current?.(hit);
+              flyToAirport(hit);
+              handled = true;
+            }
           }
         }
         if (!handled && trackingRef.current) setTracking(null);
@@ -804,11 +967,38 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
       if (nowMs - lastHoverPick < 90) return;
       lastHoverPick = nowMs;
       if (!hoverRef.current) return;
-      const picked = viewer.scene.pick(event.endPosition) as { id?: Cesium.Entity } | undefined;
-      const entity = picked?.id;
+      const picked = viewer.scene.pick(event.endPosition) as
+        | { id?: Cesium.Entity | { icao?: string } }
+        | undefined;
+      const payload = picked?.id;
       let icao: string | null = null;
-      if (entity instanceof Cesium.Entity) {
-        icao = (entity.properties?.icao?.getValue(Cesium.JulianDate.now()) as string | undefined) ?? null;
+      if (payload instanceof Cesium.Entity) {
+        icao = (payload.properties?.icao?.getValue(Cesium.JulianDate.now()) as string | undefined) ?? null;
+      } else if (payload && typeof payload === "object" && typeof payload.icao === "string") {
+        icao = payload.icao;
+      }
+      if (!icao) {
+        // hover uses the same proximity courtesy as click — exact hits on
+        // two-pixel dots are effectively impossible otherwise
+        const candidates: Array<{ key: string; x: number; y: number }> = [];
+        const hoverCamera = viewer.camera.position;
+        for (const airport of sceneModel.worldAirports) {
+          const cartesian = Cesium.Cartesian3.fromDegrees(airport.lon, airport.lat, 200);
+          if (!surfacePointVisible(
+            [cartesian.x, cartesian.y, cartesian.z],
+            [hoverCamera.x, hoverCamera.y, hoverCamera.z],
+            6_360_000
+          )) continue;
+          const win = Cesium.SceneTransforms.worldToWindowCoordinates(viewer.scene, cartesian);
+          if (win) candidates.push({ key: airport.icao, x: win.x, y: win.y });
+        }
+        const hoverRect = viewer.scene.canvas.getBoundingClientRect();
+        icao = nearestWithinPx(
+          candidates,
+          event.endPosition.x + hoverRect.left,
+          event.endPosition.y + hoverRect.top,
+          16
+        );
       }
       if (icao !== lastHoverIcao) {
         lastHoverIcao = icao;
@@ -840,8 +1030,10 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
                 Math.cos((sample.position.lat * Math.PI) / 180);
               const dAlt = sample.heightM - prev.sample.heightM;
               // the miniature world exaggerates distances ~40x; rescale so the
-              // readout sits in a believable aerodynamic band
-              knots = (Math.hypot(dLat, dLon, dAlt) / dtS) * 1.944 * 0.025;
+              // readout sits in a believable aerodynamic band. in true-scale
+              // ops distances are already real — no rescale.
+              const rescale = tilesActiveRef.current && opsAirport ? 1 : 0.025;
+              knots = (Math.hypot(dLat, dLon, dAlt) / dtS) * 1.944 * rescale;
             }
           }
           hudPrevRef.current = { sample, atMs: nowMs };
@@ -849,12 +1041,39 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
           if (hudAltRef.current) hudAltRef.current.textContent = String(Math.max(0, Math.round(sample.heightM * 3.281)));
           if (hudHdgRef.current) hudHdgRef.current.textContent = `${String(Math.round((sample.bearingDeg + 360) % 360)).padStart(3, "0")}°`;
         }
-        const view = chaseViewForSample(sample, active.mode);
+        // inside a photorealistic tower the mover heights are true-scale
+        // height-above-surface: the chase camera re-adds the field elevation
+        // and collapses its offsets to real-world distances. everywhere else
+        // the miniature conventions stand.
+        const trueScaleOps = tilesActiveRef.current && opsAirport ? opsAirport : null;
+        const view = chaseViewForSample(sample, active.mode, trueScaleOps
+          ? { trueScale: true, heightBaseM: WORLD_AIRPORT_ELEVATIONS_M[trueScaleOps] ?? 0 }
+          : {});
+        let headingDeg = view.headingDeg;
+        let pitchDeg = view.pitchDeg;
+        if (active.mode === "cockpit") {
+          const look = cockpitLookRef.current;
+          const nowMs = performance.now();
+          const dtMs = look.lastFrameMs ? nowMs - look.lastFrameMs : 16;
+          look.lastFrameMs = nowMs;
+          look.current = easeLook(look.current, look.target, dtMs);
+          headingDeg += look.current.yawDeg;
+          pitchDeg += look.current.pitchDeg;
+          if (hudLadderRef.current) {
+            // the ladder slides opposite the camera pitch scaled to the lens
+            // cone: one degree spans viewport/cone of the screen, so the shift
+            // and the rung spacing both stretch as the zoom narrows the cone
+            const frustum = viewer.camera.frustum as Cesium.PerspectiveFrustum;
+            const fovDeg = ((frustum.fov ?? BASE_FOV_RAD) * 180) / Math.PI;
+            const shiftVh = (-pitchDeg * 100) / fovDeg;
+            hudLadderRef.current.style.transform = `translate(-50%, calc(-50% + ${shiftVh.toFixed(2)}vh))`;
+          }
+        }
         viewer.camera.setView({
           destination: Cesium.Cartesian3.fromDegrees(view.lon, view.lat, view.heightM),
           orientation: {
-            heading: Cesium.Math.toRadians(view.headingDeg),
-            pitch: Cesium.Math.toRadians(view.pitchDeg),
+            heading: Cesium.Math.toRadians(headingDeg),
+            pitch: Cesium.Math.toRadians(pitchDeg),
             roll: 0,
           },
         });
@@ -901,7 +1120,7 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
 
   useEffect(() => {
     weatherSessionRef.current?.setToggles(activeToggles);
-  }, [activeToggles.wind, activeToggles.rain, activeToggles.cloud, activeToggles.humidity]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeToggles.wind, activeToggles.rain, activeToggles.cloud]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!tracking) return;
@@ -911,6 +1130,52 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [tracking]);
+
+  // cockpit look-around: drag or arrow keys scan the sky from the flightdeck,
+  // eased the same way the tower scan is
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    if (!viewer || viewer.isDestroyed() || tracking?.mode !== "cockpit") return;
+    const look = cockpitLookRef.current;
+    look.target = { yawDeg: 0, pitchDeg: 0 };
+    look.current = { yawDeg: 0, pitchDeg: 0 };
+    const canvas = viewer.scene.canvas;
+    let dragOrigin: { x: number; y: number } | null = null;
+    const onPointerDown = (event: PointerEvent) => {
+      dragOrigin = { x: event.clientX, y: event.clientY };
+    };
+    const onPointerMove = (event: PointerEvent) => {
+      if (!dragOrigin) return;
+      const dx = event.clientX - dragOrigin.x;
+      const dy = event.clientY - dragOrigin.y;
+      dragOrigin = { x: event.clientX, y: event.clientY };
+      const next = dragLook(look.target, dx, dy);
+      look.target.yawDeg = next.yawDeg;
+      look.target.pitchDeg = next.pitchDeg;
+    };
+    const onPointerUp = () => {
+      dragOrigin = null;
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.key.startsWith("Arrow")) return;
+      const next = keyLook(look.target, event.key);
+      look.target.yawDeg = next.yawDeg;
+      look.target.pitchDeg = next.pitchDeg;
+      event.preventDefault();
+    };
+    canvas.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      canvas.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("keydown", onKey);
+      look.target = { yawDeg: 0, pitchDeg: 0 };
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tracking?.mode, tracking?.entityId]);
 
   useEffect(() => {
     if (!tracking || tracking.mode !== "chase" || opsAirport) return;
@@ -924,15 +1189,101 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     return () => detectionRef.current?.setTargets([]);
   }, [tracking, opsAirport]);
 
+  // optical zoom: the camera holds station and the lens cone narrows — the
+  // tower binoculars / cockpit telescope feel. cesium's tile lod sharpens the
+  // imagery as the cone tightens, which is the detail-with-zoom behaviour
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const active = Boolean(opsAirport) || Boolean(tracking);
+    if (!viewer || viewer.isDestroyed() || !active) return;
+    const frustum = viewer.camera.frustum as Cesium.PerspectiveFrustum;
+    const baseFov = frustum.fov ?? BASE_FOV_RAD;
+    frustum.fov = baseFov;
+    // continuous lens: the wheel scales a target cone and the frustum eases
+    // toward it every frame — no notch steps, the gods-eye binocular feel.
+    let targetFov = baseFov;
+    const canvas = viewer.scene.canvas;
+    let lastFrameMs = performance.now();
+    const paintZoomState = (fovRad: number) => {
+      const factor = zoomFactor(fovRad);
+      if (zoomRef.current) {
+        zoomRef.current.textContent = factor > 1.05 ? `zoom ${factor.toFixed(1)}×` : "";
+      }
+      if (hudLadderRef.current) {
+        // rungs restake with the zoom: cone 60/factor degrees spans the
+        // viewport, so one degree of pitch is 100*factor/60 vh of spacing
+        hudLadderRef.current.querySelectorAll<HTMLElement>(".hud-ladder-rung").forEach((rung, index) => {
+          const degrees = [20, 10, -10, -20][index] ?? 0;
+          rung.style.top = `${((-degrees * 100 * factor) / 60).toFixed(2)}vh`;
+        });
+      }
+    };
+    const easeListener = () => {
+      if (viewer.isDestroyed()) return;
+      const nowMs = performance.now();
+      const dtMs = nowMs - lastFrameMs;
+      lastFrameMs = nowMs;
+      const currentFov = frustum.fov ?? baseFov;
+      const next = easeFov(currentFov, targetFov, dtMs);
+      if (Math.abs(next - currentFov) > 1e-6) {
+        frustum.fov = next;
+      }
+      paintZoomState(next);
+    };
+    viewer.scene.postRender.addEventListener(easeListener);
+    const onWheel = (event: WheelEvent) => {
+      targetFov = continuousTargetFov(targetFov, event.deltaY);
+      event.preventDefault();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "+" || event.key === "=") targetFov = stepFov(targetFov, 1);
+      else if (event.key === "-") targetFov = stepFov(targetFov, -1);
+      else return;
+      event.preventDefault();
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      canvas.removeEventListener("wheel", onWheel);
+      window.removeEventListener("keydown", onKey);
+      viewer.scene.postRender.removeEventListener(easeListener);
+      if (!viewer.isDestroyed()) frustum.fov = baseFov;
+      if (zoomRef.current) zoomRef.current.textContent = "";
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opsAirport, tracking?.entityId]);
+
   useEffect(() => {
     const viewer = viewerRef.current;
     if (!viewer || viewer.isDestroyed() || !opsAirport) return;
     const point = airportPointFor(opsAirport);
     if (!point) return;
     setTracking(null);
-    const bearing = RUNWAY_BEARINGS[opsAirport] ?? 110;
-    const runway = runwayGeometry(point, bearing);
-    const view = opsCameraView(point, runway);
+    // when the photorealistic mesh is live the airport is a real place —
+    // surveyed strips at true scale, a closeup camera. without it the
+    // exaggerated miniature theatre stands exactly as it always did.
+    const tiles = tilesActiveRef.current;
+    const baked = WORLD_RUNWAYS[opsAirport] ?? [];
+    const fallbackBearing = RUNWAY_BEARINGS[opsAirport] ?? 110;
+    const fallbackStrip: [number, number, number, number, number] = [point.lat, point.lon, fallbackBearing, 10000, 150];
+    const layout = tiles
+      ? trueFieldLayout(baked.length > 0 ? baked : [fallbackStrip])
+      : dioramaLayout(point, baked.length > 0 ? baked : [[0, 0, fallbackBearing, 10000]]);
+    const runway = layout[0];
+    const arrivalRunway = layout.length > 1 ? layout[1] : layout[0];
+    const parallelCount = layout.filter(
+      (strip) => Math.abs((((strip.bearingDeg - runway.bearingDeg) % 360) + 540) % 360 - 180) > 165
+    ).length;
+    const view = tiles
+      ? trueCameraView(trueFieldCenter(layout), layout)
+      : opsCameraView(point, runway, parallelCount);
+    // fog is not stage dressing — it is the airport's replay state made visible.
+    // radiation fog is a shallow slab: volumes are flat and wide, densest low.
+    const airportState = airports.find((airport) => airport.icao === opsAirport);
+    const visibilityM = airportState?.visibility_m ?? airportState?.rvr_m ?? 10_000;
+    const fogged = Boolean(airportState?.lvp_active) || visibilityM < 1500;
+    // visibility meters mapped to volume density: cat-iii days white the field out
+    const fogDensity = visibilityM < 200 ? 1 : visibilityM < 600 ? 0.72 : visibilityM < 1500 ? 0.45 : 0.3;
     const basePosition = Cesium.Cartesian3.fromDegrees(view.lon, view.lat, view.heightM);
     const controller = viewer.scene.screenSpaceCameraController;
     controller.enableRotate = false;
@@ -944,6 +1295,7 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     const lookTarget: LookState = { yawDeg: 0, pitchDeg: 0 };
     let lookCurrent: LookState = { yawDeg: 0, pitchDeg: 0 };
     let lastLookFrame = performance.now();
+    viewer.camera.cancelFlight();
     viewer.camera.flyTo({
       destination: basePosition,
       orientation: {
@@ -996,71 +1348,320 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     const opsImage = aircraftSvgDataUri("#f6f1e7");
     const spawn = performance.now() / 1000;
     const entities: Cesium.Entity[] = [];
-    const takeoffEntity = viewer.entities.add({
-      id: `ops-takeoff-${opsAirport}`,
-      position: new Cesium.CallbackPositionProperty(() => {
-        const phase = reducedMotion ? 0.18 : ((performance.now() / 1000 - spawn) / 52) % 1;
-        const sample = takeoffSample(runway, phase);
-        return Cesium.Cartesian3.fromDegrees(sample.position.lon, sample.position.lat, sample.heightM + 900);
-      }, false),
-      billboard: {
-        image: opsImage,
-        width: 34,
-        height: 34,
-        rotation: new Cesium.CallbackProperty(() => {
-          const phase = reducedMotion ? 0.18 : ((performance.now() / 1000 - spawn) / 52) % 1;
-          return -Cesium.Math.toRadians(takeoffSample(runway, phase).bearingDeg);
-        }, false),
-        color: new Cesium.CallbackProperty(() => {
-          const phase = reducedMotion ? 0.18 : ((performance.now() / 1000 - spawn) / 52) % 1;
-          return Cesium.Color.WHITE.withAlpha(takeoffSample(runway, phase).visible ? 1 : 0);
-        }, false),
+
+    // when photorealistic mesh is live the airport surface IS the terrain —
+    // diorama geometry must sit on it (field elevation + small clearance) or
+    // the ballet buries/floats. without mesh the exaggerated miniature
+    // layering stays exactly as it always was.
+    // heights in tiles mode sit just off the real surface — the mesh carries
+    // the pavement, the overlays only need to not z-fight it. craftBase is
+    // zero because movers use RELATIVE_TO_GROUND there: their sampled height
+    // is already height-above-surface, no elevation math at all.
+    const elevationM = tiles ? (WORLD_AIRPORT_ELEVATIONS_M[opsAirport] ?? 0) : 0;
+    const corridorH = tiles ? elevationM + 3 : 240;
+    const centerlineH = tiles ? elevationM + 4 : 520;
+    const apronH = tiles ? elevationM + 35 : 140;
+    const craftBase = tiles ? 0 : 900;
+
+    // the tower view always builds its own diorama from real baked runway
+    // layouts — the planet's zoomed-out single strips stay a stylisation, in
+    // here the geometry is real (multi-runway fields get every strip)
+    const dioramaColor = Cesium.Color.fromCssColorString("#aebfc2");
+    for (const [stripIndex, strip] of layout.entries()) {
+      entities.push(
+        viewer.entities.add({
+          id: `ops-diorama-runway-${stripIndex}`,
+          corridor: {
+            positions: Cesium.Cartesian3.fromDegreesArray([
+              strip.thresholds[0].lon,
+              strip.thresholds[0].lat,
+              strip.thresholds[1].lon,
+              strip.thresholds[1].lat,
+            ]),
+            width: strip.widthM,
+            height: corridorH,
+            material: dioramaColor.withAlpha(tiles ? 0.16 : 0.34),
+            outline: true,
+            outlineColor: dioramaColor.withAlpha(tiles ? 0.45 : 0.78),
+          },
+        }),
+        viewer.entities.add({
+          id: `ops-diorama-centerline-${stripIndex}`,
+          polyline: {
+            positions: Cesium.Cartesian3.fromDegreesArrayHeights([
+              strip.thresholds[0].lon,
+              strip.thresholds[0].lat,
+              centerlineH,
+              strip.thresholds[1].lon,
+              strip.thresholds[1].lat,
+              centerlineH,
+            ]),
+            width: 2.8,
+            clampToGround: false,
+            material: new Cesium.PolylineGlowMaterialProperty({
+              color: Cesium.Color.fromCssColorString(BONE).withAlpha(0.85),
+              glowPower: 0.12,
+            }),
+          },
+        })
+      );
+    }
+    if (!tiles) {
+      const terminalPosition = Cesium.Cartesian3.fromDegrees(runway.terminal.lon, runway.terminal.lat, 2400);
+      entities.push(
+        viewer.entities.add({
+          id: "ops-diorama-terminal",
+          position: terminalPosition,
+          orientation: Cesium.Transforms.headingPitchRollQuaternion(
+            terminalPosition,
+            new Cesium.HeadingPitchRoll(Cesium.Math.toRadians(runway.bearingDeg), 0, 0)
+          ),
+          box: {
+            dimensions: new Cesium.Cartesian3(26_000, 8_500, 3_800),
+            material: Cesium.Color.fromCssColorString("#232f36").withAlpha(0.86),
+            outline: true,
+            outlineColor: Cesium.Color.fromCssColorString(BONE).withAlpha(0.6),
+          },
+        })
+      );
+    }
+    if (!tiles) {
+      entities.push(
+        viewer.entities.add({
+          id: "ops-diorama-apron",
+          position: Cesium.Cartesian3.fromDegrees(runway.apron.lon, runway.apron.lat, apronH),
+          ellipse: {
+            semiMajorAxis: 21_000,
+            semiMinorAxis: 13_000,
+            height: apronH,
+            rotation: Cesium.Math.toRadians(runway.bearingDeg),
+            material: Cesium.Color.fromCssColorString(AMBER).withAlpha(0.12),
+            outline: true,
+            outlineColor: Cesium.Color.fromCssColorString(AMBER).withAlpha(0.32),
+          },
+        })
+      );
+    }
+
+    // the ballet: departures and arrivals on separate strips when the field
+    // has parallel runways, ground traffic shuttling, aircraft at the stands.
+    // staggered cycles so the field never reads as a single looping trick
+    interface MoverSpec {
+      id: string;
+      runway: typeof runway;
+      sample: typeof takeoffSample;
+      cycleSeconds: number;
+      offsetPhase: number;
+      size: number;
+      label: (alt: string) => string[];
+      restPhase: number;
+    }
+    const movers: MoverSpec[] = [
+      {
+        id: `ops-takeoff-${opsAirport}`,
+        runway,
+        sample: takeoffSample,
+        cycleSeconds: 52,
+        offsetPhase: 0,
+        size: 34,
+        restPhase: 0.18,
+        label: (alt) => [`${opsCallsign(opsAirport, 0)} DEP`, alt],
       },
-    });
-    const taxiEntity = viewer.entities.add({
-      id: `ops-taxi-${opsAirport}`,
-      position: new Cesium.CallbackPositionProperty(() => {
-        const phase = reducedMotion ? 0.3 : ((performance.now() / 1000 - spawn) / 110) % 1;
-        const sample = taxiSample(runway, phase);
-        return Cesium.Cartesian3.fromDegrees(sample.position.lon, sample.position.lat, sample.heightM + 700);
-      }, false),
-      billboard: {
-        image: opsImage,
-        width: 26,
-        height: 26,
-        rotation: new Cesium.CallbackProperty(() => {
-          const phase = reducedMotion ? 0.3 : ((performance.now() / 1000 - spawn) / 110) % 1;
-          return -Cesium.Math.toRadians(taxiSample(runway, phase).bearingDeg);
-        }, false),
-        color: Cesium.Color.WHITE.withAlpha(0.85),
+      {
+        id: `ops-arrival-${opsAirport}`,
+        runway: arrivalRunway,
+        sample: arrivalSample,
+        cycleSeconds: 64,
+        offsetPhase: 0.55,
+        size: 34,
+        restPhase: 0.2,
+        label: (alt) => [`${opsCallsign(opsAirport, 1)} ARR`, alt],
       },
-    });
-    entities.push(takeoffEntity, taxiEntity);
+      {
+        id: `ops-taxi-${opsAirport}`,
+        runway,
+        sample: taxiSample,
+        cycleSeconds: 110,
+        offsetPhase: 0.3,
+        size: 26,
+        restPhase: 0.3,
+        label: () => [`${opsCallsign(opsAirport, 2)} GND`, "TAXI"],
+      },
+      {
+        id: `ops-taxi2-${opsAirport}`,
+        runway: arrivalRunway,
+        sample: taxiSample,
+        cycleSeconds: 146,
+        offsetPhase: 0.72,
+        size: 26,
+        restPhase: 0.55,
+        label: () => [`${opsCallsign(opsAirport, 3)} GND`, "TAXI"],
+      },
+      {
+        id: `ops-takeoff2-${opsAirport}`,
+        runway: arrivalRunway,
+        sample: takeoffSample,
+        cycleSeconds: 71,
+        offsetPhase: 0.35,
+        size: 34,
+        restPhase: 0.12,
+        label: (alt) => [`${opsCallsign(opsAirport, 4)} DEP`, alt],
+      },
+    ];
     const feet = (meters: number) => `${Math.round(meters * 3.281)}FT`;
-    detectionRef.current?.setTargets([
-      {
-        entityId: `ops-takeoff-${opsAirport}`,
-        accent: CLEAR_CYAN,
+    const phaseFor = (mover: MoverSpec) =>
+      reducedMotion
+        ? mover.restPhase
+        : (((performance.now() / 1000 - spawn) / mover.cycleSeconds + mover.offsetPhase) % 1);
+    if (fogged) {
+      // nested shallow ellipsoid volumes: long flat lenses of murk hugging the
+      // surface, densest nearest the ground — the shape radiation fog actually
+      // takes. depth does the work: look across the field and the far end
+      // drowns, look straight down and the thin layer barely veils — exactly
+      // what a tower controller sees on a cat-iii morning.
+      const center = trueFieldCenter(layout);
+      const fogTint = Cesium.Color.fromCssColorString("#dfe4e6");
+      const slabs: Array<{ radii: [number, number, number]; alpha: number }> = [
+        { radii: [7200, 6200, 210], alpha: 0.24 },
+        { radii: [5400, 4600, 130], alpha: 0.3 },
+        { radii: [3600, 3100, 62], alpha: 0.42 },
+      ];
+      for (const [slabIndex, slab] of slabs.entries()) {
+        const slabCenter = Cesium.Cartesian3.fromDegrees(
+          center.lon,
+          center.lat,
+          elevationM + slab.radii[2] * 0.4
+        );
+        entities.push(
+          viewer.entities.add({
+            id: `ops-fog-${opsAirport}-${slabIndex}`,
+            position: slabCenter,
+            ellipsoid: {
+              radii: new Cesium.Cartesian3(slab.radii[0], slab.radii[1], slab.radii[2]),
+              material: fogTint.withAlpha(slab.alpha * fogDensity),
+              outline: false,
+            },
+          })
+        );
+      }
+    }
+    // aircraft emerge from murk as they close — the depth cue volumes can't
+    // give screen-space billboards. beyond a visibility-scaled range they are
+    // gone, like the real thing; on clear days nothing changes.
+    const fogFadeFor = (lon: number, lat: number, heightM: number): number => {
+      if (!fogged) return 1;
+      const craft = Cesium.Cartesian3.fromDegrees(lon, lat, heightM + elevationM);
+      const distance = Cesium.Cartesian3.distance(viewer.camera.position, craft);
+      // visibility meters are the honest anchor: the reported runway visual
+      // range becomes the range at which a glyph is truly gone
+      const rvrM = Math.max(320, visibilityM * 1.6);
+      if (distance >= rvrM) return 0;
+      const near = rvrM * 0.45;
+      if (distance <= near) return 1;
+      return 1 - (distance - near) / (rvrM - near);
+    };
+    const detectionTargets = [];
+    for (const mover of movers) {
+      const sampleNow = () => mover.sample(mover.runway, phaseFor(mover));
+      entities.push(
+        viewer.entities.add({
+          id: mover.id,
+          position: new Cesium.CallbackPositionProperty(() => {
+            const sample = sampleNow();
+            return Cesium.Cartesian3.fromDegrees(sample.position.lon, sample.position.lat, sample.heightM + craftBase);
+          }, false),
+          billboard: {
+            image: opsImage,
+            // tiles mode shrinks the glyph toward plausibility and couples it
+            // to the zoom lens — the cone narrows, the aircraft grows with
+            // the mesh, like a real camera zoom. miniature theatre untouched.
+            width: tiles ? Math.round(mover.size * 0.5) : mover.size,
+            height: tiles ? Math.round(mover.size * 0.5) : mover.size,
+            scale: tiles
+              ? new Cesium.CallbackProperty(
+                  () => zoomFactor((viewer.camera.frustum as Cesium.PerspectiveFrustum).fov ?? BASE_FOV_RAD) * 0.8,
+                  false
+                )
+              : undefined,
+            heightReference: tiles ? Cesium.HeightReference.RELATIVE_TO_GROUND : Cesium.HeightReference.NONE,
+            verticalOrigin: new Cesium.CallbackProperty(
+              () => (sampleNow().heightM > 3 ? Cesium.VerticalOrigin.CENTER : Cesium.VerticalOrigin.BOTTOM),
+              false
+            ),
+            rotation: new Cesium.CallbackProperty(() => -Cesium.Math.toRadians(sampleNow().bearingDeg), false),
+            color: new Cesium.CallbackProperty(
+              () => {
+                const sample = sampleNow();
+                if (!sample.visible) return Cesium.Color.WHITE.withAlpha(0);
+                return Cesium.Color.WHITE.withAlpha(fogFadeFor(sample.position.lon, sample.position.lat, sample.heightM));
+              },
+              false
+            ),
+          },
+        })
+      );
+      detectionTargets.push({
+        entityId: mover.id,
+        accent: mover.id.includes("arrival") ? "#9fcbd0" : CLEAR_CYAN,
+        visible: () => sampleNow().visible,
         label: () => {
-          const phase = reducedMotion ? 0.18 : ((performance.now() / 1000 - spawn) / 52) % 1;
-          const sample = takeoffSample(runway, phase);
+          const sample = sampleNow();
           if (!sample.visible) return [];
-          const airborne = sample.heightM > 120;
-          return ["TRK-01 DEP", airborne ? `CLB ${feet(sample.heightM)}` : "T/O ROLL"];
+          if (sample.airborne || sample.heightM > 120) {
+            const verb = mover.id.includes("arrival") ? "FINAL" : "CLB";
+            return mover.label(`${verb} ${feet(sample.heightM)}`);
+          }
+          if (mover.id.includes("takeoff")) return mover.label("T/O ROLL");
+          if (mover.id.includes("arrival")) return mover.label("ROLL-OUT");
+          return mover.label("");
         },
-      },
-      {
-        entityId: `ops-taxi-${opsAirport}`,
-        accent: "#9fcbd0",
-        label: () => ["TRK-02 GND", "TAXI"],
-      },
-    ]);
-    // isolate the airfield: hide every entity that does not belong to this
-    // airport so neighbouring exaggerated models do not overlap the ops view
+      });
+    }
+    // parked aircraft at the stands — static density, but labelled like
+    // everything else in frame: an airfield full of real operators
+    const spots = parkedSpots(runway);
+    for (const [index, spot] of spots.entries()) {
+      entities.push(
+        viewer.entities.add({
+          id: `ops-parked-${opsAirport}-${index}`,
+          position: Cesium.Cartesian3.fromDegrees(spot.position.lon, spot.position.lat, tiles ? 0 : 620),
+          billboard: {
+            image: opsImage,
+            width: tiles ? 11 : 22,
+            height: tiles ? 11 : 22,
+            scale: tiles
+              ? new Cesium.CallbackProperty(
+                  () => zoomFactor((viewer.camera.frustum as Cesium.PerspectiveFrustum).fov ?? BASE_FOV_RAD) * 0.8,
+                  false
+                )
+              : undefined,
+            heightReference: tiles ? Cesium.HeightReference.RELATIVE_TO_GROUND : Cesium.HeightReference.NONE,
+            verticalOrigin: tiles ? Cesium.VerticalOrigin.BOTTOM : Cesium.VerticalOrigin.CENTER,
+            rotation: -Cesium.Math.toRadians(spot.bearingDeg),
+            color: new Cesium.CallbackProperty(
+              () => Cesium.Color.WHITE.withAlpha(0.55 * fogFadeFor(spot.position.lon, spot.position.lat, 0)),
+              false
+            ),
+          },
+        })
+      );
+    }
+    for (let index = 0; index < spots.length; index += 1) {
+      detectionTargets.push({
+        entityId: `ops-parked-${opsAirport}-${index}`,
+        accent: "#8f979e",
+        label: () => [`${opsCallsign(opsAirport, 6 + index)}`, "STAND"],
+      });
+    }
+    detectionRef.current?.setTargets(detectionTargets);
+
+    // isolate the airfield: hide everything except what this view builds —
+    // including the airport's own stylised planet-strip, which the real-layout
+    // diorama replaces while the tower is active
     const hidden: Array<{ entity: Cesium.Entity; show: boolean }> = [];
     for (const entity of viewer.entities.values) {
       const id = String(entity.id ?? "");
-      if (id === opsAirport || id.startsWith(`${opsAirport}-`) || id.startsWith("ops-")) continue;
+      if (id.startsWith("ops-")) continue;
       hidden.push({ entity, show: entity.show });
       entity.show = false;
     }
@@ -1098,6 +1699,7 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
         if (!viewer.isDestroyed()) viewer.entities.remove(entity);
       }
       if (!viewer.isDestroyed()) {
+        viewer.camera.cancelFlight();
         const focus = cameraFocusForViewport(window.innerWidth);
         viewer.camera.flyTo({
           destination: Cesium.Cartesian3.fromDegrees(focus.lon, focus.lat, focus.heightM),
@@ -1118,7 +1720,8 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
     <div className="miniature-globe" aria-label="Interactive miniature airfield globe">
       <div ref={hostRef} className="miniature-globe-canvas" />
       <div ref={creditRef} className="miniature-globe-credits" />
-      <div className="miniature-globe-scrim" aria-hidden="true" />
+      <div className={`miniature-globe-scrim${opsAirport || tracking ? " scrim-clear" : ""}`} aria-hidden="true" />
+      {(opsAirport || tracking) && <span ref={zoomRef} className="zoom-readout" aria-hidden="true" />}
       {tracking?.mode === "cockpit" && (
         <div className="hud-overlay" aria-hidden="true">
           <span className="hud-corner hud-corner-tl" />
@@ -1126,6 +1729,13 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
           <span className="hud-corner hud-corner-bl" />
           <span className="hud-corner hud-corner-br" />
           <span className="hud-reticle" />
+          <div className="hud-ladder" ref={hudLadderRef}>
+            <span className="hud-ladder-line hud-ladder-horizon" />
+            <span className="hud-ladder-line hud-ladder-rung" style={{ top: "-33.4vh" }}><em>20</em></span>
+            <span className="hud-ladder-line hud-ladder-rung" style={{ top: "-16.7vh" }}><em>10</em></span>
+            <span className="hud-ladder-line hud-ladder-rung hud-ladder-negative" style={{ top: "16.7vh" }}><em>10</em></span>
+            <span className="hud-ladder-line hud-ladder-rung hud-ladder-negative" style={{ top: "33.4vh" }}><em>20</em></span>
+          </div>
           <div className="hud-readout hud-readout-hdg">
             <em>hdg</em>
             <span ref={hudHdgRef}>000°</span>

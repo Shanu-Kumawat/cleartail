@@ -1,6 +1,6 @@
 import { sampleScalarGrid } from "./weatherGrid";
 
-export type ShellKind = "rain" | "cloud" | "humidity";
+export type ShellKind = "rain" | "cloud";
 
 export interface ScalarGridView {
   rectangle: { west: number; south: number; east: number; north: number };
@@ -16,20 +16,17 @@ export function shellColorFor(kind: ShellKind, sample: number): [number, number,
   if (kind === "rain") {
     if (sample < 0.05) return [0, 0, 0, 0];
     const intensity = Math.min(1, sample / 6);
-    const alpha = Math.round(26 + intensity * 128);
-    return [110, 168, 220, alpha];
+    const alpha = Math.round(40 + intensity * 150);
+    // saturated azure — a cartographic tint you read as rain instantly,
+    // never the whitish haze the old pale shells dissolved into
+    return [48, 148, 255, alpha];
   }
-  if (kind === "cloud") {
-    if (sample < 8) return [0, 0, 0, 0];
-    const cover = Math.min(1, sample / 100);
-    const alpha = Math.round(cover * cover * 88);
-    return [186, 198, 208, alpha];
-  }
-  // humidity — haze bloom where the air is near saturation
-  if (sample < 70) return [0, 0, 0, 0];
-  const saturation = Math.min(1, (sample - 70) / 30);
-  const alpha = Math.round(saturation * saturation * 72);
-  return [212, 214, 200, alpha];
+  if (sample < 8) return [0, 0, 0, 0];
+  const cover = Math.min(1, sample / 100);
+  const alpha = Math.round(cover * cover * 128);
+  // dusty violet — deliberately artificial, so cloud cover reads as a
+  // data overlay instead of pretend-weather
+  return [150, 138, 205, alpha];
 }
 
 /**
@@ -69,7 +66,6 @@ export function scalarFieldToPixels(
 
 export const RAIN_SHELL_HEIGHT_M = 4_200;
 export const CLOUD_SHELL_HEIGHT_M = 9_500;
-export const HUMIDITY_SHELL_HEIGHT_M = 2_400;
 
 export function renderScalarGridToCanvas(
   grid: ScalarGridView,

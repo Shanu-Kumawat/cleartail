@@ -28,8 +28,14 @@ export interface WeatherGrid {
   validTimeUtc: string;
 }
 
-const INDIA_RECTANGLE: WeatherGridRectangle = { west: 68, south: 8, east: 97, north: 36 };
-const GRID_STEP_DEGREES = 2;
+// planetary theater grid: covers every latitude where meaningful traffic flies.
+// 6° cells — broad-brush by design; the fog realism lives in the METAR-driven
+// airport layer, not here.
+const GLOBAL_RECTANGLE: WeatherGridRectangle = { west: -180, south: -54, east: 180, north: 72 };
+const GRID_STEP_DEGREES = 6;
+// open-meteo rejects urls past ~4k characters (414) — bands of 6 rows keep
+// each batch well under the limit
+const BAND_ROWS = 6;
 
 const REPLAY_ARCHIVE_DATES: Partial<Record<DemoMode, string>> = {
   delhi_meltdown: "2025-12-19",
@@ -44,8 +50,8 @@ interface GridCoordinates {
   height: number;
 }
 
-export function indiaGridCoordinates(
-  rectangle: WeatherGridRectangle = INDIA_RECTANGLE,
+export function weatherGridCoordinates(
+  rectangle: WeatherGridRectangle = GLOBAL_RECTANGLE,
   stepDegrees: number = GRID_STEP_DEGREES
 ): GridCoordinates {
   const width = Math.floor((rectangle.east - rectangle.west) / stepDegrees) + 1;
@@ -69,10 +75,9 @@ const HOURLY_VARIABLES = [
   "relative_humidity_2m",
 ].join(",");
 
-export function buildOpenMeteoUrl(mode: DemoMode): string {
-  const coords = indiaGridCoordinates();
-  const latitude = coords.lats.join(",");
-  const longitude = coords.lons.join(",");
+function buildBandUrl(mode: DemoMode, lats: number[], lons: number[]): string {
+  const latitude = lats.join(",");
+  const longitude = lons.join(",");
   const archiveDate = REPLAY_ARCHIVE_DATES[mode];
   if (archiveDate) {
     return (
@@ -87,6 +92,22 @@ export function buildOpenMeteoUrl(mode: DemoMode): string {
     `?latitude=${latitude}&longitude=${longitude}` +
     `&hourly=${HOURLY_VARIABLES}&wind_speed_unit=ms&timezone=UTC&forecast_days=1`
   );
+}
+
+/**
+ * One url per latitude band. Cells are row-major, so slicing contiguous
+ * row ranges partitions the grid in fetch order — the concatenated responses
+ * reassemble into the full grid with no reordering.
+ */
+export function buildOpenMeteoUrls(mode: DemoMode): string[] {
+  const coords = weatherGridCoordinates();
+  const urls: string[] = [];
+  for (let row = 0; row < coords.height; row += BAND_ROWS) {
+    const start = row * coords.width;
+    const end = Math.min((row + BAND_ROWS) * coords.width, coords.lats.length);
+    urls.push(buildBandUrl(mode, coords.lats.slice(start, end), coords.lons.slice(start, end)));
+  }
+  return urls;
 }
 
 export function meteoWindToUv(
@@ -122,7 +143,7 @@ export function hourIndexForMode(mode: DemoMode, times: string[]): number {
 
 export function parseOpenMeteoGrid(payload: OpenMeteoCell[] | OpenMeteoCell, mode: DemoMode): WeatherGrid {
   const cells = Array.isArray(payload) ? payload : [payload];
-  const coords = indiaGridCoordinates();
+  const coords = weatherGridCoordinates();
   const expected = coords.width * coords.height;
   if (cells.length !== expected) {
     throw new Error(`open-meteo grid mismatch: expected ${expected} cells, got ${cells.length}`);
@@ -148,7 +169,7 @@ export function parseOpenMeteoGrid(payload: OpenMeteoCell[] | OpenMeteoCell, mod
     humidity[index] = hourly.relative_humidity_2m?.[hour] ?? 0;
   }
   return {
-    rectangle: { ...INDIA_RECTANGLE },
+    rectangle: { ...GLOBAL_RECTANGLE },
     width: coords.width,
     height: coords.height,
     u,
@@ -186,6 +207,67 @@ export function sampleScalarGrid(grid: {
 const cache = new Map<string, { at: number; grid: WeatherGrid }>();
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
+/**
+ * Replay modes never change — the archive for a fixed historical date is
+ * immutable — so their grids ship as baked assets and the demo never depends
+ * on the live rate-limited api. the bake itself carries full provenance.
+ */
+export function bakedGridUrl(mode: DemoMode): string | null {
+  if (!REPLAY_ARCHIVE_DATES[mode]) return null;
+  const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? "/";
+  return `${base}weather-grids/${mode}.json`;
+}
+
+interface BakedGridPayload {
+  rectangle: WeatherGridRectangle;
+  width: number;
+  height: number;
+  u: number[];
+  v: number[];
+  precipitation: number[];
+  cloudCover: number[];
+  humidity: number[];
+  validTimeUtc: string;
+  sourceLabel: string;
+}
+
+function gridFromBaked(payload: BakedGridPayload): WeatherGrid {
+  return {
+    rectangle: payload.rectangle,
+    width: payload.width,
+    height: payload.height,
+    u: Float32Array.from(payload.u),
+    v: Float32Array.from(payload.v),
+    precipitation: Float32Array.from(payload.precipitation),
+    cloudCover: Float32Array.from(payload.cloudCover),
+    humidity: Float32Array.from(payload.humidity),
+    validTimeUtc: payload.validTimeUtc,
+    sourceLabel: WEATHER_ARCHIVE_LABEL,
+  };
+}
+
+async function fetchWithRetry(url: string, fetchImpl: typeof fetch, attempts = 2): Promise<Response> {
+  // retrying 429s aggressively is self-defeating: every attempt feeds the
+  // rate limiter. one retry after a real pause, then fail fast — the baked
+  // replay assets are the actual availability answer
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      const response = await fetchImpl(url);
+      if (response.status !== 429) return response;
+      lastError = new Error(`open-meteo 429`);
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt < attempts - 1) await new Promise((resolve) => setTimeout(resolve, 8000));
+  }
+  throw lastError instanceof Error ? lastError : new Error("open-meteo fetch failed");
+}
+
+export function clearWeatherGridCache(): void {
+  cache.clear();
+}
+
 export async function fetchWeatherGrid(
   mode: DemoMode,
   fetchImpl: typeof fetch = fetch
@@ -193,14 +275,29 @@ export async function fetchWeatherGrid(
   const cacheKey = `weather-${mode}`;
   const hit = cache.get(cacheKey);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.grid;
-  const response = await fetchImpl(buildOpenMeteoUrl(mode));
-  if (!response.ok) throw new Error(`open-meteo ${response.status}`);
-  const payload = (await response.json()) as OpenMeteoCell[] | OpenMeteoCell;
+  const baked = bakedGridUrl(mode);
+  if (baked) {
+    try {
+      const response = await fetchImpl(baked);
+      if (response.ok) {
+        const grid = gridFromBaked((await response.json()) as BakedGridPayload);
+        cache.set(cacheKey, { at: Date.now(), grid });
+        return grid;
+      }
+    } catch {
+      // baked asset missing or unreadable — fall through to the live archive api
+    }
+  }
+  const urls = buildOpenMeteoUrls(mode);
+  const payloads = await Promise.all(
+    urls.map(async (url) => {
+      const response = await fetchWithRetry(url, fetchImpl);
+      if (!response.ok) throw new Error(`open-meteo ${response.status}`);
+      return (await response.json()) as OpenMeteoCell[];
+    })
+  );
+  const payload = payloads.flat();
   const grid = parseOpenMeteoGrid(payload, mode);
   cache.set(cacheKey, { at: Date.now(), grid });
   return grid;
-}
-
-export function clearWeatherGridCache(): void {
-  cache.clear();
 }

@@ -1,5 +1,7 @@
 import { Suspense, lazy, useCallback, useMemo, useState } from "react";
+import { FlightSearch } from "./FlightSearch";
 import { CURATED_FLIGHTS } from "../data/mockFixtures";
+import { airportPointFor, worldAirportFor } from "../globe/airportGeo";
 import { adjacentAirportIcao } from "../globe/airportSelection";
 import { buildFlightStripModel } from "../globe/flightStripModel";
 import type { AirportStatus, AppRoute, CascadeResponse } from "../types/cleartail";
@@ -14,6 +16,8 @@ interface AirfieldWorldProps {
   loading: boolean;
   onOpenGateHold: () => void;
   onNavigate: (route: AppRoute) => void;
+  selectedIcao: string;
+  onSelectAirportIcao: (icao: string) => void;
 }
 
 function modeLabel(cascade: CascadeResponse): string {
@@ -30,10 +34,12 @@ export function AirfieldWorld({
   loading,
   onOpenGateHold,
   onNavigate,
+  selectedIcao,
+  onSelectAirportIcao,
 }: AirfieldWorldProps) {
   const strip = useMemo(() => buildFlightStripModel(cascade), [cascade]);
-  const [selectedIcao, setSelectedIcao] = useState(cascade.hops[0]?.airport ?? "VIDP");
-  const [weatherToggles, setWeatherToggles] = useState({ wind: true, rain: true, cloud: true, humidity: true });
+  const setSelectedIcao = onSelectAirportIcao;
+  const [weatherToggles, setWeatherToggles] = useState({ wind: true, rain: false, cloud: false });
   const [opsAirport, setOpsAirport] = useState<string | null>(null);
   const [trackingActive, setTrackingActive] = useState(false);
   const handleTrackingChange = useCallback((active: boolean) => setTrackingActive(active), []);
@@ -41,16 +47,25 @@ export function AirfieldWorld({
     if (icao) setSelectedIcao(icao);
   }, []);
   const orderedIcaos = useMemo(() => airports.map((airport) => airport.icao), [airports]);
-  const selectedAirport =
+  const evidenceAirport =
     airports.find((airport) => airport.icao === selectedIcao) ??
     airports.find((airport) => airport.icao === cascade.hops[0]?.airport) ??
     airports[0];
-  const weatherProvenance =
-    weatherToggles.wind || weatherToggles.rain || weatherToggles.cloud || weatherToggles.humidity
-      ? cascade.mode === "live"
-        ? "weather layers LIVE_OPENMETEO"
-        : "weather layers ERA5_OPENMETEO_ARCHIVE"
-      : null;
+  // a theater airport outside the evidence set still opens a readout — sparse,
+  // honest, geographic only — and its tower view works like any other
+  const selectedIsEvidence = airports.some((airport) => airport.icao === selectedIcao);
+  const selectedAirport = evidenceAirport;
+  const selectedWorldOnly = !selectedIsEvidence && selectedIcao && airportPointFor(selectedIcao);
+  const cityFor = (icao: string): string =>
+    cascade.hops.find((hop) => hop.airport === icao)?.city?.toLowerCase() ??
+    airports.find((airport) => airport.icao === icao)?.city?.toLowerCase() ??
+    icao.toLowerCase();
+  const foggedIcaos = new Set(airports.filter((airport) => airport.lvp_active).map((airport) => airport.icao));
+  const primaryHop = cascade.hops.find((hop) => hop.airport === strip.primaryAirport) ?? cascade.hops[0];
+  const capacityPhrase =
+    primaryHop?.effective_capacity_per_hr != null && primaryHop?.demand_per_hr != null
+      ? `landing ${Math.round(primaryHop.effective_capacity_per_hr)}/hr against ${Math.round(primaryHop.demand_per_hr)}/hr demanding in`
+      : "down to a crawl";
 
   return (
     <section className={`airfield-world${opsAirport || trackingActive ? " immersive" : ""}`} aria-label="Miniature airfield planet">
@@ -75,7 +90,7 @@ export function AirfieldWorld({
       </Suspense>
 
       <div className="weather-toggles" role="group" aria-label="Weather layer toggles">
-        {(["wind", "rain", "cloud", "humidity"] as const).map((layer) => (
+        {(["wind", "rain", "cloud"] as const).map((layer) => (
           <button
             key={layer}
             type="button"
@@ -94,50 +109,41 @@ export function AirfieldWorld({
           <span>{loading ? "refreshing" : strip.assessmentText}</span>
         </div>
 
+        <FlightSearch options={CURATED_FLIGHTS} currentFlight={flight} onSelectFlight={onSelectFlight} />
+
         <div className="strip-flight-line">
           <h1>{strip.flight}</h1>
           <p>{strip.route}{strip.tailReg && strip.tailReg !== cascade.flight ? ` · tail ${strip.tailReg}` : ""}</p>
         </div>
 
-        <div className="strip-delay" aria-label={`Projected delay ${strip.delayText}`}>
-          <strong>{strip.delayValue}<small>{strip.delayUnit}</small></strong>
-          <span>{strip.rangeText} uncertainty</span>
+        <div className="strip-outcome">
+          <div className="strip-delay" aria-label={`Projected delay ${strip.delayText}`}>
+            <strong>{strip.delayValue}<small>{strip.delayUnit}</small></strong>
+            <span>projected delay · {strip.rangeText} range</span>
+          </div>
+          <div className="strip-verdict">
+            <span className={`verdict-light ${cascade.recommendation === "HOLD_AT_HOME" ? "hold" : "go"}`} aria-hidden="true" />
+            <strong>{strip.recommendationText}</strong>
+            <span>{strip.fogLiftText}</span>
+          </div>
         </div>
 
-        <div className="strip-verdict">
-          <span className={`verdict-light ${cascade.recommendation === "HOLD_AT_HOME" ? "hold" : "go"}`} aria-hidden="true" />
-          <strong>{strip.recommendationText}</strong>
-          <span>{strip.fogLiftText}</span>
-        </div>
-
-        <div className="strip-physics">
-          <span>{strip.primaryAirport} queue</span>
-          <strong>{strip.queueText}</strong>
-        </div>
-
-        <div className="strip-rotation" aria-label="Upstream aircraft rotation">
-          {cascade.hops.map((hop, hopIndex) => (
-            <div className="rotation-row" key={`${hop.hop}-${hop.airport}`}>
-              <span>{hop.scheduled_ist}</span>
-              <strong>{hop.airport}</strong>
-              {cascade.leg_callsigns?.[hopIndex] ? <em className="rotation-callsign">{cascade.leg_callsigns[hopIndex]}</em> : null}
-              <span>{hop.propagated_delay_min > 0 ? `+${hop.propagated_delay_min} min` : "on time"}</span>
-            </div>
-          ))}
-        </div>
-
-        <div className="flight-picker" role="group" aria-label="Choose curated flight">
-          {CURATED_FLIGHTS.map((option) => (
-            <button
-              key={option.flight}
-              type="button"
-              className={option.flight === flight ? "active" : ""}
-              aria-pressed={option.flight === flight}
-              onClick={() => onSelectFlight(option.flight)}
-            >
-              {option.flight}
-            </button>
-          ))}
+        <div className="strip-why">
+          <p className="strip-explainer">
+            your aircraft is working its way toward you through {cityFor(strip.primaryAirport)} — {capacityPhrase}.
+            every hour it loses there lands on your departure.
+          </p>
+          <div className="strip-rotation" aria-label="Upstream aircraft rotation">
+            {cascade.hops.map((hop, hopIndex) => (
+              <div className={`rotation-row${foggedIcaos.has(hop.airport) ? " fogged" : ""}`} key={`${hop.hop}-${hop.airport}`}>
+                <span>{hop.scheduled_ist}</span>
+                <strong>{cityFor(hop.airport)}</strong>
+                {cascade.leg_callsigns?.[hopIndex] ? <em className="rotation-callsign">{cascade.leg_callsigns[hopIndex]}</em> : null}
+                {foggedIcaos.has(hop.airport) ? <i className="rotation-fog" title="fogged">fog</i> : null}
+                <span>{hop.propagated_delay_min > 0 ? `+${hop.propagated_delay_min} min` : "on time"}</span>
+              </div>
+            ))}
+          </div>
         </div>
 
         <div className="strip-actions">
@@ -148,9 +154,44 @@ export function AirfieldWorld({
             compare alternatives
           </button>
         </div>
+
       </aside>
 
-      {selectedAirport && (
+      {selectedWorldOnly && (
+        <aside className="airport-readout" aria-label={`${selectedIcao} airport geographic entry`}>
+          <div>
+            <span className="readout-code">{selectedIcao}</span>
+            <strong>{worldAirportFor(selectedIcao)?.name?.replace(/ international airport$/i, "").toLowerCase() ?? "theater airport"}</strong>
+          </div>
+          <dl>
+            <div>
+              <dt>position</dt>
+              <dd>
+                {airportPointFor(selectedIcao)!.lat.toFixed(2)}°, {airportPointFor(selectedIcao)!.lon.toFixed(2)}°
+              </dd>
+            </div>
+            <div>
+              <dt>state</dt>
+              <dd>geographic only</dd>
+            </div>
+          </dl>
+          <p className="readout-honesty">no operational state known for this field — positions and runway geometry are real, everything else is theater</p>
+          <div className="readout-ops">
+            {opsAirport === selectedIcao ? (
+              <>
+                <span className="ops-label">SCHEMATIC_OPS_MODEL · not observed movement</span>
+                <button type="button" onClick={() => setOpsAirport(null)}>exit tower</button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setOpsAirport(selectedIcao)}>
+                watch
+              </button>
+            )}
+          </div>
+        </aside>
+      )}
+
+      {!selectedWorldOnly && selectedAirport && (
         <aside className="airport-readout" aria-label={`${selectedAirport.city} airport conditions`}>
           <div>
             <span className="readout-code">{selectedAirport.icao}</span>
@@ -158,13 +199,13 @@ export function AirfieldWorld({
             <span className="readout-nav" role="group" aria-label="Keyboard airport selector">
               <button
                 type="button"
-                onClick={() => setSelectedIcao((current) => adjacentAirportIcao(orderedIcaos, current, -1) ?? current)}
+                onClick={() => setSelectedIcao(adjacentAirportIcao(orderedIcaos, selectedIcao, -1) ?? selectedIcao)}
               >
                 prev
               </button>
               <button
                 type="button"
-                onClick={() => setSelectedIcao((current) => adjacentAirportIcao(orderedIcaos, current, 1) ?? current)}
+                onClick={() => setSelectedIcao(adjacentAirportIcao(orderedIcaos, selectedIcao, 1) ?? selectedIcao)}
               >
                 next
               </button>
@@ -202,15 +243,16 @@ export function AirfieldWorld({
 
       {(opsAirport || trackingActive) && (
         <div className="immersive-hint" aria-hidden="true">
-          {trackingActive ? "esc · release aircraft" : "drag · look around — click an aircraft to enter cockpit — esc · exit tower"}
+          {trackingActive
+            ? "drag · scan the sky — scroll · zoom — esc · release aircraft"
+            : "drag · look around — scroll · zoom — click an aircraft to enter cockpit — esc · exit tower"}
         </div>
       )}
 
       <footer className="provenance-strip" aria-label="Data provenance">
-        <span>{strip.provenanceText}</span>
-        <span>schematic traffic + context airports · geographic only</span>
-        {weatherProvenance && <span>{weatherProvenance}</span>}
-        <span>{cascade.data_source_label ?? "live api response"}</span>
+        <span>
+          {cascade.mode === "live" ? "live weather" : "archived weather replay"} · modeled rotations · schematic traffic
+        </span>
       </footer>
     </section>
   );

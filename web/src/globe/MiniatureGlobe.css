@@ -243,3 +243,76 @@
   right: 34px;
   bottom: 34px;
 }
+
+.zoom-readout {
+  position: absolute;
+  bottom: 14px;
+  right: 18px;
+  z-index: 7;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: #9fcbd0;
+  text-shadow: 0 0 8px rgba(30, 60, 64, 0.9);
+  pointer-events: none;
+}
+
+.hud-ladder {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 340px;
+  height: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.hud-ladder-line {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-top: 1.5px solid rgba(159, 203, 208, 0.85);
+  text-shadow: 0 0 6px rgba(20, 40, 44, 0.9);
+}
+
+.hud-ladder-horizon {
+  border-top: 2px solid rgba(159, 203, 208, 0.95);
+  width: 110%;
+  left: -5%;
+}
+
+.hud-ladder-rung {
+  width: 70px;
+  left: calc(50% - 35px);
+  border-top-style: solid;
+  opacity: 0.75;
+}
+
+.hud-ladder-rung.hud-ladder-negative {
+  border-top-style: dashed;
+  opacity: 0.6;
+}
+
+.hud-ladder-rung em {
+  position: absolute;
+  top: -8px;
+  right: -30px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 10px;
+  font-style: normal;
+  letter-spacing: 0.1em;
+  color: #9fcbd0;
+}
+
+/* in the tower the photogrammetry is the scene — the split-view scrim exists
+   to keep sidebar text legible over the dark miniature, but immersive mode
+   has no sidebar: the veil just dims the real earth. */
+.miniature-globe-scrim.scrim-clear {
+  opacity: 0;
+  transition: opacity 900ms ease;
+}
+
+.miniature-globe-scrim {
+  transition: opacity 900ms ease;
+}
