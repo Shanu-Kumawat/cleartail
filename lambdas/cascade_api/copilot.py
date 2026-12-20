@@ -386,7 +386,9 @@ def verify_ai_answer(
         if pattern.search(cleaned):
             return False, "DISALLOWED_CLAIM", []
 
-    facts_text = json.dumps(facts, ensure_ascii=False, separators=(",", ":"))
+    # Use ", " separator so JSON number arrays like [58, 273] don't merge into "58273"
+    # under the comma-aware numeric extractor.
+    facts_text = json.dumps(facts, ensure_ascii=False, separators=(", ", ":"))
     allowed = set(extract_numbers(facts_text))
     found = extract_numbers(cleaned)
     for number in found:

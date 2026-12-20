@@ -40,6 +40,10 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport,
   }, [airports, filter]);
 
   const foggyCount = airports.filter((airport) => airport.lvp_active).length;
+  const lowestRvrAirport = useMemo(() => {
+    if (airports.length === 0) return null;
+    return [...airports].sort((a, b) => a.rvr_m - b.rvr_m)[0];
+  }, [airports]);
 
   return (
     <div className="page-stack airports-page">
@@ -70,6 +74,31 @@ the world theater carries {WORLD_AIRPORTS.length.toLocaleString()} airports — 
           <button type="button" className="btn-primary" onClick={onRefresh}>
             refresh
           </button>
+        </div>
+      </div>
+
+      <div className="kpi-strip">
+        <div className="kpi-card">
+          <span className="kpi-label">monitored hubs</span>
+          <strong className="kpi-val mono">{airports.length} airports</strong>
+        </div>
+        <div className={`kpi-card ${foggyCount > 0 ? "danger" : "success"}`}>
+          <span className="kpi-label">active lvp fog (&lt;550m)</span>
+          <strong className="kpi-val mono">{foggyCount} hubs</strong>
+        </div>
+        <div className="kpi-card">
+          <span className="kpi-label">lowest runway visibility</span>
+          <strong className="kpi-val mono">
+            {lowestRvrAirport
+              ? `${lowestRvrAirport.icao} · ${formatVisibility(lowestRvrAirport.rvr_m)}`
+              : "n/a"}
+          </strong>
+        </div>
+        <div className="kpi-card">
+          <span className="kpi-label">telemetry feed</span>
+          <strong className="kpi-val mono">
+            {fromLiveApi && airports[0]?.source === "LIVE_NOAA" ? "live noaa" : "iem replay"}
+          </strong>
         </div>
       </div>
 

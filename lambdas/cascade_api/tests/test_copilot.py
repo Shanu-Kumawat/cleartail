@@ -246,12 +246,14 @@ def test_verify_ai_answer_accepts_facts_derived_numbers() -> None:
     facts = _facts(_services())
     ok, reason, found = verify_ai_answer(
         "Aircraft is held at Delhi with RVR 150m and fare delta ₹2800; "
-        "projected delay is 136 min.",
+        "projected delay is 136 min (range 58 to 273 min).",
         facts,
     )
     assert ok is True
     assert reason == "VERIFIED"
     assert "136" in found
+    assert "58" in found
+    assert "273" in found
     assert "150" in found
     assert "2800" in found
 

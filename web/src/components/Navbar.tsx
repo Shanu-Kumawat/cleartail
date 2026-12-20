@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AppRoute, DemoMode, HealthResponse } from "../types/cleartail";
+import { BrandMark } from "./Icons";
 
 interface NavbarProps {
   route: AppRoute;
@@ -12,12 +13,12 @@ interface NavbarProps {
 }
 
 const NAV_ITEMS: Array<{ route: AppRoute; label: string }> = [
-  { route: "/radar", label: "world" },
-  { route: "/airports", label: "airports" },
-  { route: "/gatehold", label: "hold" },
-  { route: "/copilot", label: "copilot" },
-  { route: "/audit", label: "audit" },
-  { route: "/endpoints", label: "api" },
+  { route: "/radar", label: "Flight Check" },
+  { route: "/airports", label: "City Weather" },
+  { route: "/gatehold", label: "Flight Alerts" },
+  { route: "/copilot", label: "Ask Helper" },
+  { route: "/audit", label: "Safety Log" },
+  { route: "/endpoints", label: "API" },
 ];
 
 export function Navbar({
@@ -47,7 +48,8 @@ export function Navbar({
             handleNavClick("/radar");
           }}
         >
-          cleartail
+          <BrandMark size={28} className="nav-brand-mark" />
+          <span>ClearTail</span>
         </a>
 
         <nav className="nav-desktop" aria-label="Primary navigation">
@@ -73,10 +75,9 @@ export function Navbar({
                 key={m}
                 type="button"
                 className={`mode-pill-btn ${mode === m ? "active" : ""}`}
-                aria-pressed={mode === m}
                 onClick={() => onModeChange(m)}
               >
-                {m === "delhi_meltdown" ? "fog day" : m === "live" ? "live" : "clear day"}
+                {m === "delhi_meltdown" ? "Fog Day" : m === "live" ? "Live" : "Clear Day"}
               </button>
             ))}
           </div>
@@ -84,12 +85,11 @@ export function Navbar({
           <button
             type="button"
             className={`conn-pill ${usingLiveApi ? "live" : ""}`}
-            aria-pressed={usingLiveApi}
             onClick={onToggleApiTarget}
             title="Switch between Live AWS Backend and Offline Sample Data"
           >
             <span className={`conn-dot ${health?.live_endpoint ? "on" : ""}`} />
-            <span>{usingLiveApi ? "live aws" : "sample mode"}</span>
+            <span>{usingLiveApi ? "Live Server" : "Sample Mode"}</span>
           </button>
         </div>
 
@@ -101,12 +101,12 @@ export function Navbar({
           aria-label={mobileOpen ? "Close menu" : "Open menu"}
         >
           {mobileOpen ? (
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M18 6 6 18" />
               <path d="m6 6 12 12" />
             </svg>
           ) : (
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <line x1="4" x2="20" y1="12" y2="12" />
               <line x1="4" x2="20" y1="6" y2="6" />
               <line x1="4" x2="20" y1="18" y2="18" />
@@ -145,13 +145,13 @@ export function Navbar({
                     setMobileOpen(false);
                   }}
                 >
-                  {m === "delhi_meltdown" ? "fog day" : m === "live" ? "live" : "clear day"}
+                  {m === "delhi_meltdown" ? "Fog Day" : m === "live" ? "Live" : "Clear Day"}
                 </button>
               ))}
             </div>
-            <button type="button" className="conn-pill" aria-pressed={usingLiveApi} onClick={onToggleApiTarget}>
+            <button type="button" className={`conn-pill ${usingLiveApi ? "live" : ""}`} onClick={onToggleApiTarget}>
               <span className={`conn-dot ${health?.live_endpoint ? "on" : ""}`} />
-              <span>{usingLiveApi ? "live aws" : "sample mode"}</span>
+              <span>{usingLiveApi ? "Live Server" : "Sample Mode"}</span>
             </button>
           </div>
         </div>

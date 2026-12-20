@@ -1,4 +1,5 @@
 import type { CascadeResponse } from "../types/cleartail";
+import { ChevronDownIcon } from "./Icons";
 
 const HERO_VIDEO_URL =
   "https://d8j0ntlcm91z4.cloudfront.net/user_38xzZboKViGWJOttwIXH07lWA1P/hf_20260328_091828_e240eb17-6edc-4129-ad9d-98678e3fd238.mp4";
@@ -30,6 +31,7 @@ export function HeroSection({
         playsInline
       />
       <div className="hero-scrim" aria-hidden="true" />
+      <div className="hero-bottom-fade" aria-hidden="true" />
 
       <div className="hero-layer">
         <div className="hero-center">
@@ -42,7 +44,7 @@ export function HeroSection({
             </h1>
 
             <p className="hero-subtitle">
-              Airport screens only show local weather. We check where your airplane is coming from —
+              Airport screens only show local weather. We check where your airplane is coming from,
               {isHold
                 ? ` warning you early about ${cascade.flight}'s ${delayText} fog delay so you don't get stuck waiting at the airport.`
                 : ` confirming ${cascade.flight} has clear skies along its entire route.`}
@@ -57,6 +59,25 @@ export function HeroSection({
               </button>
             </div>
           </div>
+        </div>
+
+        <div className="hero-dock">
+          <button
+            type="button"
+            className="hero-scroll-pill"
+            onClick={onDiscoverRadar}
+            aria-label="Scroll to live flight cascade radar"
+          >
+            <span className={`hero-status-dot ${isHold ? "alert" : "clear"}`} />
+            <span className="mono">{cascade.flight}</span>
+            <span className="hero-scroll-sep" aria-hidden="true" />
+            <span>
+              {isHold
+                ? `Board: On Time · ClearTail: +${delayText}`
+                : "Board: On Time · Clear skies upstream"}
+            </span>
+            <ChevronDownIcon size={15} className="hero-scroll-chevron" />
+          </button>
         </div>
       </div>
     </section>

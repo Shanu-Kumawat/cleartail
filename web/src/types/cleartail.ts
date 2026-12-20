@@ -11,7 +11,7 @@ export type CopilotLang = "en" | "hi";
 export type VoiceLang = "en-IN" | "hi-IN";
 
 export interface ProvenanceInfo {
-  weather: "LIVE_NOAA" | "REPLAY_ARCHIVE";
+  weather: "LIVE_NOAA" | "REPLAY_ARCHIVE" | "MIXED_LIVE_AND_REPLAY";
   rotation: "PUBLISHED_ROTATION_MODEL";
   ai?: "BEDROCK_MANTLE" | "TEMPLATE_FALLBACK";
 }
@@ -56,6 +56,7 @@ export interface AlternativeFlight {
   cedar_decision: "ALLOW" | "DENY";
   cedar_policy_id: string;
   cedar_reason: string;
+  cedar_audit_written?: boolean;
 }
 
 export interface CascadeResponse {
