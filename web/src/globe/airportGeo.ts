@@ -1,4 +1,9 @@
 import type { GeoPoint } from "./aviationModel";
+import { WORLD_AIRPORTS } from "./worldTheater";
+
+const WORLD_POINT_INDEX: Record<string, GeoPoint> = Object.fromEntries(
+  WORLD_AIRPORTS.map((airport) => [airport.icao, { lat: airport.lat, lon: airport.lon }])
+);
 
 export const AIRPORT_POINTS: Record<string, GeoPoint> = {
   VIDP: { lat: 28.5665, lon: 77.1031 },
@@ -30,9 +35,19 @@ const IATA_TO_ICAO: Record<string, string> = {
   PNQ: "VAPO",
 };
 
+const WORLD_RECORD_INDEX = new Map(WORLD_AIRPORTS.map((airport) => [airport.icao, airport]));
+
+export function worldAirportFor(code: string) {
+  return WORLD_RECORD_INDEX.get(code.trim().toUpperCase());
+}
+
 export function airportPointFor(code: string): GeoPoint | undefined {
   const clean = code.trim().toUpperCase();
-  return AIRPORT_POINTS[clean] ?? AIRPORT_POINTS[IATA_TO_ICAO[clean]];
+  return (
+    AIRPORT_POINTS[clean] ??
+    AIRPORT_POINTS[IATA_TO_ICAO[clean]] ??
+    WORLD_POINT_INDEX[clean]
+  );
 }
 
 export function icaoForAirportCode(code: string): string {

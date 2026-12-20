@@ -39,24 +39,34 @@ export function retreatAlongBearing(
  * above the aircraft looking along its motion; `cockpit` sits at the nose
  * with a slight downward scan, the takeoff/landing lookout.
  */
-export function chaseViewForSample(sample: MovingCraftSample, mode: ChaseMode): ChaseView {
+export interface ChaseScaleOptions {
+  // true-scale airfields (photorealistic tower): the sample height is already
+  // height-above-surface, so the camera needs the field elevation re-added to
+  // sit at the right absolute altitude, and the miniature offsets collapse to
+  // real-world distances — a cockpit is metres behind the nose, not kilometres
+  heightBaseM?: number;
+  trueScale?: boolean;
+}
+
+export function chaseViewForSample(sample: MovingCraftSample, mode: ChaseMode, opts: ChaseScaleOptions = {}): ChaseView {
+  const base = opts.heightBaseM ?? 0;
   if (mode === "cockpit") {
-    const nose = retreatAlongBearing(sample.position, sample.bearingDeg, -4_000);
+    const nose = retreatAlongBearing(sample.position, sample.bearingDeg, opts.trueScale ? -60 : -4_000);
     return {
       lon: nose.lon,
       lat: nose.lat,
-      heightM: sample.heightM + 1_200,
+      heightM: base + sample.heightM + (opts.trueScale ? 12 : 1_200),
       headingDeg: sample.bearingDeg,
       pitchDeg: -5,
     };
   }
-  const behind = retreatAlongBearing(sample.position, sample.bearingDeg, 150_000);
+  const behind = retreatAlongBearing(sample.position, sample.bearingDeg, opts.trueScale ? 2_200 : 150_000);
   return {
     lon: behind.lon,
     lat: behind.lat,
-    heightM: sample.heightM + 62_000,
+    heightM: base + sample.heightM + (opts.trueScale ? 380 : 62_000),
     headingDeg: sample.bearingDeg,
-    pitchDeg: -21,
+    pitchDeg: opts.trueScale ? -14 : -21,
   };
 }
 
