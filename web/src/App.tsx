@@ -192,12 +192,21 @@ export default function App() {
       <main
         className="workspace workspace-subpage workspace-overlay"
       >
+        <div className="overlay-back-row">
+          <button
+            type="button"
+            className="btn-secondary back-button"
+            onClick={() => navigate("/radar")}
+            aria-label="back to the world theater"
+          >
+            ← back to the world
+          </button>
+        </div>
         {route === "/airports" && (
           <AirportsPage
             airports={airports}
             fromLiveApi={airportsFromLive}
             onRefresh={() => void refreshRadar(flight, mode)}
-            onBack={() => navigate("/radar")}
             onWatchAirport={(icao) => {
               setGlobeSelectedIcao(icao);
               navigate("/radar");

@@ -10,14 +10,13 @@ interface AirportsPageProps {
   fromLiveApi: boolean;
   onRefresh: () => void;
   onWatchAirport: (icao: string) => void;
-  onBack: () => void;
 }
 
 type FilterView = "ALL" | "FOGGY";
 
 const DIRECTORY_CAP = 60;
 
-export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport, onBack }: AirportsPageProps) {
+export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport }: AirportsPageProps) {
   const [filter, setFilter] = useState<FilterView>("ALL");
   const [showRawMetar, setShowRawMetar] = useState(false);
   const [directoryQuery, setDirectoryQuery] = useState("");
@@ -56,9 +55,6 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport,
 
   return (
     <div className="page-stack airports-page">
-      <button type="button" className="btn-secondary back-button" onClick={onBack} aria-label="back to the world theater">
-        ← back to the world
-      </button>
       <div className="page-header">
         <div>
           <h1>airport fog ledger</h1>

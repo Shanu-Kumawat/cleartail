@@ -4469,6 +4469,24 @@ input:focus-visible {
   overflow-y: auto;
   background: var(--world-bg);
   overscroll-behavior: contain;
+  /* the element also carries .workspace, whose max-width:1440px + margin:auto
+     layout shell over-constrains the fixed box: inset:0 + max-width + auto
+     margins resolve to a centered column, leaving the theater fully visible
+     down both sides of every subpage on wide screens */
+  max-width: none;
+  margin: 0;
+}
+
+/* the overlay is full-bleed; the reading column inside keeps the 1440 rhythm */
+.workspace-overlay .page-stack,
+.workspace-overlay .overlay-back-row {
+  max-width: 1440px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.workspace-overlay .overlay-back-row {
+  margin-bottom: 1rem;
 }
 
 /* aws pipeline ribbon — the architecture as a coherent global system */
