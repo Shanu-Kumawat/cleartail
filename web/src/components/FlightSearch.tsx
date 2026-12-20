@@ -52,7 +52,7 @@ export function FlightSearch({ options, currentFlight, onSelectFlight }: FlightS
         aria-controls="flight-search-results"
         aria-activedescendant={open && matches[highlight] ? `flight-option-${matches[highlight].flight}` : undefined}
         aria-label="Enter your flight"
-        placeholder="enter your flight — or try bangalore"
+        placeholder="enter your flight or city (e.g. 6E-214, bangalore)"
         value={query}
         onChange={(event) => {
           setQuery(event.target.value);
@@ -108,8 +108,8 @@ export function FlightSearch({ options, currentFlight, onSelectFlight }: FlightS
           ))}
           {matches.length === 0 && (
             <li className="flight-search-empty">
-              no modeled rotation for “{query.trim()}” — cleartail reconstructs {options.length} real
-              aircraft days in this demo; try a flight number or city above
+              no modeled rotation for “{query.trim()}”: cleartail reconstructs {options.length} aircraft
+              days in this demo; try a flight number or city above
             </li>
           )}
         </ul>

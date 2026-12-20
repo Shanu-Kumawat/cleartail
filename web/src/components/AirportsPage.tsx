@@ -57,7 +57,7 @@ export function AirportsPage({ airports, fromLiveApi, onRefresh, onWatchAirport,
             {foggyCount > 0
               ? `${foggyCount} of ${airports.length} monitored airports are in low-visibility operations.`
               : `all ${airports.length} monitored airports are visually clear.`}{" "}
-the world theater carries {WORLD_AIRPORTS.length.toLocaleString()} airports — every one watchable on the globe. directory below.
+            the world theater carries {WORLD_AIRPORTS.length.toLocaleString()} airports, each watchable on the globe in the directory below.
           </p>
         </div>
         <div className="header-actions">
@@ -168,7 +168,7 @@ the world theater carries {WORLD_AIRPORTS.length.toLocaleString()} airports — 
           <div>
             <h2>worldwide airport directory</h2>
             <p className="muted-sm">
-              every airport in the theater — positions and runway geometry are real (ourairports, public domain);
+              every airport in the theater has real positions and runway geometry (OurAirports, public domain);
               outside the monitored set no operational state is known. watch drops you into its tower view.
             </p>
           </div>
@@ -179,7 +179,7 @@ the world theater carries {WORLD_AIRPORTS.length.toLocaleString()} airports — 
             type="search"
             value={directoryQuery}
             onChange={(event) => setDirectoryQuery(event.target.value)}
-            placeholder={`search ${WORLD_AIRPORTS.length.toLocaleString()} airports — try "kennedy", "london", "kjfk"`}
+            placeholder={`search ${WORLD_AIRPORTS.length.toLocaleString()} airports (try "kennedy", "london", "kjfk")`}
             aria-label="Search worldwide airports"
           />
           <span className="muted-sm">
@@ -213,7 +213,7 @@ the world theater carries {WORLD_AIRPORTS.length.toLocaleString()} airports — 
                         <span>{airport.name.toLowerCase()}</span>
                       </div>
                     </td>
-                    <td className="mono">{airport.city.toLowerCase() || "—"}</td>
+                    <td className="mono">{airport.city.toLowerCase() || "-"}</td>
                     <td className="mono">
                       {runways.length > 0
                         ? `${runways.length} × max ${Math.max(...runways.map((runway) => runway[3])).toLocaleString()} ft`

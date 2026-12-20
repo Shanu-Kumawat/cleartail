@@ -25,7 +25,7 @@ The spectacle is subordinate to data honesty.
 
 ## Implementation provenance
 
-No Eye of God code or assets are copied. The implementation is original React + Cesium code in `web/src/globe/`.
+The globe scene, India fog layers, airport dioramas, and operational UI are original React + Cesium code in `web/src/globe/`. The wind streamline advection and flowing-highlight GLSL renderer in `web/src/globe/windStreamlines.ts` and `web/src/globe/windRenderer.ts` are adapted under the MIT license from `bilawalsidhu/gods-eye-view` (see `web/THIRD_PARTY_NOTICES.md` for full attribution and license notices).
 
 External runtime data/assets:
 

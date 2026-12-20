@@ -12,7 +12,7 @@ export type VoiceLang = "en-IN" | "hi-IN";
 
 export interface ProvenanceInfo {
   weather: "LIVE_NOAA" | "REPLAY_ARCHIVE" | "MIXED_LIVE_AND_REPLAY";
-  rotation: "PUBLISHED_ROTATION_MODEL";
+  rotation: "PUBLISHED_ROTATION_MODEL" | "ADSB_LOL_ARCHIVE_RECONSTRUCTION";
   ai?: "BEDROCK_MANTLE" | "TEMPLATE_FALLBACK";
 }
 

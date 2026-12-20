@@ -4739,3 +4739,397 @@ input:focus-visible {
   margin-bottom: 14px;
   letter-spacing: 0.08em;
 }
+
+/* =========================================================
+   Dark Hero Cohesion + Cedar Backup Summary on /radar
+   ========================================================= */
+.hero-section {
+  background: var(--world-bg);
+}
+
+.hero-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(3, 6, 8, 0.72) 0%,
+    rgba(5, 11, 16, 0.56) 48%,
+    rgba(3, 6, 8, 0.86) 86%,
+    var(--world-bg) 100%
+  );
+}
+
+.hero-bottom-fade {
+  height: 190px;
+  background: linear-gradient(180deg, rgba(3, 6, 8, 0) 0%, var(--world-bg) 100%);
+}
+
+.hero-eyebrow {
+  color: var(--cyan);
+  font-family: var(--mono);
+  letter-spacing: 0.16em;
+}
+
+.hero-line-1 {
+  color: var(--bone-dim);
+}
+
+.hero-line-2 {
+  color: var(--bone);
+}
+
+.hero-subtitle {
+  color: var(--bone-dim);
+}
+
+.hero-btn-secondary {
+  border: 1px solid var(--world-line-strong);
+  background: rgba(7, 16, 20, 0.72);
+  color: var(--bone);
+}
+
+.hero-btn-secondary:hover {
+  border-color: rgba(232, 225, 211, 0.52);
+  background: rgba(14, 28, 34, 0.9);
+}
+
+.hero-btn-primary {
+  border: 1px solid rgba(242, 163, 60, 0.68);
+  background: var(--amber);
+  color: #071014;
+  box-shadow: 0 12px 28px -10px rgba(242, 163, 60, 0.45);
+}
+
+.hero-btn-primary:hover {
+  background: #f5b357;
+}
+
+.hero-scroll-pill {
+  border: 1px solid var(--world-line);
+  background: rgba(7, 16, 20, 0.82);
+  color: var(--bone);
+  box-shadow: 0 14px 32px -14px rgba(0, 0, 0, 0.65);
+}
+
+.hero-scroll-pill:hover {
+  background: rgba(12, 24, 30, 0.94);
+  border-color: var(--world-line-strong);
+}
+
+.hero-status-dot.alert {
+  background: var(--lvp);
+  box-shadow: 0 0 0 4px rgba(255, 93, 93, 0.22);
+}
+
+.hero-status-dot.clear {
+  background: var(--go);
+  box-shadow: 0 0 0 4px rgba(105, 217, 155, 0.22);
+}
+
+.hero-scroll-sep {
+  background: var(--world-line-strong);
+}
+
+.hero-scroll-chevron {
+  color: var(--amber);
+}
+
+.strip-cedar {
+  margin-top: 0.75rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid var(--world-line);
+}
+
+.strip-cedar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bone-faint);
+}
+
+.strip-cedar-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: var(--cyan);
+  font-family: var(--mono);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.strip-cedar-link:hover {
+  text-decoration: underline;
+}
+
+.strip-cedar-list {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.strip-cedar-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.34rem 0.5rem;
+  border-radius: 3px;
+  border: 1px solid var(--world-line);
+  background: rgba(232, 225, 211, 0.03);
+  font-family: var(--mono);
+  font-size: 0.64rem;
+}
+
+.strip-cedar-row strong {
+  color: var(--bone);
+  font-weight: 600;
+}
+
+.strip-cedar-row span {
+  color: var(--bone-faint);
+}
+
+.strip-cedar-row em {
+  font-style: normal;
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 0.1rem 0.35rem;
+  border-radius: 2px;
+}
+
+.strip-cedar-row.allow {
+  border-color: rgba(105, 217, 155, 0.28);
+  background: rgba(105, 217, 155, 0.06);
+}
+
+.strip-cedar-row.allow em {
+  color: var(--go);
+  border: 1px solid rgba(105, 217, 155, 0.42);
+}
+
+.strip-cedar-row.deny {
+  border-color: rgba(255, 93, 93, 0.28);
+  background: rgba(255, 93, 93, 0.06);
+}
+
+.strip-cedar-row.deny em {
+  color: #ff8e8e;
+  border: 1px solid rgba(255, 93, 93, 0.42);
+}
+
+/* =========================================================
+   Subpage Dark-Theme Cohesion (GateHold, Copilot, Audit, API)
+   ========================================================= */
+.workspace-subpage .kpi-card {
+  background: rgba(7, 16, 20, 0.72);
+  border: 1px solid var(--world-line);
+  box-shadow: none;
+}
+
+.workspace-subpage .kpi-card.danger {
+  border-color: rgba(255, 93, 93, 0.42);
+  background: rgba(255, 93, 93, 0.08);
+}
+
+.workspace-subpage .kpi-card.success {
+  border-color: rgba(105, 217, 155, 0.36);
+  background: rgba(105, 217, 155, 0.07);
+}
+
+.workspace-subpage .kpi-label {
+  color: var(--bone-faint);
+}
+
+.workspace-subpage .kpi-val {
+  color: var(--bone);
+}
+
+.workspace-subpage .sfn-step {
+  background: rgba(7, 16, 20, 0.76);
+  border: 1px solid var(--world-line);
+  color: var(--bone);
+  box-shadow: none;
+}
+
+.workspace-subpage .sfn-step.active {
+  border-color: rgba(242, 163, 60, 0.62);
+  background: rgba(242, 163, 60, 0.09);
+}
+
+.workspace-subpage .sfn-step.done,
+.workspace-subpage .sfn-step.allow {
+  border-color: rgba(105, 217, 155, 0.45);
+  background: rgba(105, 217, 155, 0.08);
+}
+
+.workspace-subpage .sfn-step.deny {
+  border-color: rgba(255, 93, 93, 0.5);
+  background: rgba(255, 93, 93, 0.1);
+}
+
+.workspace-subpage .sfn-num {
+  background: rgba(232, 225, 211, 0.08);
+  border: 1px solid var(--world-line);
+  color: var(--amber);
+}
+
+.workspace-subpage .sfn-step-top strong {
+  color: var(--bone);
+}
+
+.workspace-subpage .pulse-chip {
+  background: rgba(242, 163, 60, 0.16);
+  border: 1px solid rgba(242, 163, 60, 0.48);
+  color: var(--amber);
+}
+
+.workspace-subpage .checkbox-row {
+  color: var(--bone-dim);
+}
+
+.workspace-subpage .timeline li::before {
+  background: var(--amber);
+}
+
+.workspace-subpage .timeline li:not(:last-child)::after {
+  background: var(--world-line);
+}
+
+.workspace-subpage .chat-msg {
+  border: 1px solid var(--world-line);
+  color: var(--bone);
+}
+
+.workspace-subpage .chat-msg.assistant {
+  background: rgba(10, 22, 28, 0.85);
+  border-color: rgba(99, 215, 223, 0.22);
+  color: var(--bone);
+}
+
+.workspace-subpage .chat-msg.user {
+  background: rgba(242, 163, 60, 0.14);
+  border-color: rgba(242, 163, 60, 0.38);
+  color: var(--bone);
+}
+
+.workspace-subpage .chat-meta,
+.workspace-subpage .chat-msg.user .chat-meta {
+  color: var(--bone-faint);
+}
+
+.workspace-subpage .chat-meta strong {
+  color: var(--bone);
+}
+
+.workspace-subpage .verified-row {
+  color: var(--bone-faint);
+}
+
+.workspace-subpage .boarding-alt {
+  background: rgba(10, 22, 28, 0.78);
+  border: 1px solid var(--world-line);
+  color: var(--bone);
+  box-shadow: none;
+}
+
+.workspace-subpage .boarding-alt.allow {
+  border-color: rgba(105, 217, 155, 0.38);
+  background: rgba(105, 217, 155, 0.07);
+}
+
+.workspace-subpage .boarding-alt.deny {
+  border-color: rgba(255, 93, 93, 0.4);
+  background: rgba(255, 93, 93, 0.08);
+}
+
+.workspace-subpage .boarding-alt-head strong {
+  color: var(--bone);
+}
+
+.workspace-subpage .hop-meta {
+  color: var(--bone-dim);
+}
+
+.workspace-subpage .cedar-verdict-pill.allow {
+  background: rgba(105, 217, 155, 0.14);
+  border: 1px solid rgba(105, 217, 155, 0.42);
+  color: var(--go);
+}
+
+.workspace-subpage .cedar-verdict-pill.deny {
+  background: rgba(255, 93, 93, 0.14);
+  border: 1px solid rgba(255, 93, 93, 0.45);
+  color: #ff8e8e;
+}
+
+.workspace-subpage .details-summary {
+  color: var(--bone);
+  cursor: pointer;
+}
+
+.workspace-subpage .policy-list li {
+  background: rgba(10, 22, 28, 0.78);
+  border: 1px solid var(--world-line);
+  color: var(--bone);
+}
+
+.workspace-subpage .policy-list li strong {
+  color: var(--bone);
+}
+
+.workspace-subpage .ops-table th {
+  color: var(--bone-faint);
+  border-bottom-color: var(--world-line-strong);
+}
+
+.workspace-subpage .ops-table td {
+  color: var(--bone-dim);
+  border-bottom-color: rgba(232, 225, 211, 0.09);
+}
+
+.workspace-subpage .ops-table tbody tr:hover {
+  background: rgba(232, 225, 211, 0.04);
+}
+
+.workspace-subpage .ratio-bar {
+  background: rgba(255, 93, 93, 0.28);
+}
+
+.workspace-subpage .ratio-allow {
+  background: var(--go);
+}
+
+.workspace-subpage .endpoint-path {
+  color: var(--cyan);
+}
+
+.workspace-subpage .method-badge.get {
+  background: rgba(99, 215, 223, 0.14);
+  border: 1px solid rgba(99, 215, 223, 0.4);
+  color: var(--cyan);
+}
+
+.workspace-subpage .method-badge.post {
+  background: rgba(242, 163, 60, 0.16);
+  border: 1px solid rgba(242, 163, 60, 0.45);
+  color: var(--amber);
+}
+
+.workspace-subpage .endpoint-meta {
+  color: var(--bone-faint);
+}
+
+.workspace-subpage .endpoint-meta b {
+  color: var(--bone);
+}
+
+.workspace-subpage .mode-btn.active {
+  background: rgba(242, 163, 60, 0.16);
+  border-color: rgba(242, 163, 60, 0.55);
+  color: var(--amber);
+}

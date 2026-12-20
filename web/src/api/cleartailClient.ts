@@ -3,6 +3,7 @@ import {
   buildMockAirports,
   buildMockCascade,
   evaluateLocalCedar,
+  isObservedTail,
   MOCK_AUDIT_SUMMARY,
 } from "../data/mockFixtures";
 import type {
@@ -123,6 +124,11 @@ export async function fetchCascade(
   flight: string,
   mode: DemoMode
 ): Promise<{ cascade: CascadeResponse; fromLiveApi: boolean }> {
+  // Observed ADS-B archive tails (e.g. VT-NHF) are served from the baked Dec 19
+  // reconstruction fixture rather than the live scheduled-flight API catalog.
+  if (isObservedTail(flight)) {
+    return { cascade: buildMockCascade(flight, mode), fromLiveApi: false };
+  }
   if (getApiBase()) {
     try {
       const { data } = await fetchJson<CascadeResponse & { status?: string }>(
@@ -334,7 +340,7 @@ export async function askCopilot(params: {
   lang: CopilotLang;
   cascade: CascadeResponse;
 }): Promise<CopilotMessage> {
-  if (getApiBase()) {
+  if (getApiBase() && !isObservedTail(params.cascade.flight)) {
     try {
       const { data } = await fetchJson<{
         answer?: string;

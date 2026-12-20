@@ -130,7 +130,7 @@ export function AirfieldWorld({
 
         <div className="strip-why">
           <p className="strip-explainer">
-            your aircraft is working its way toward you through {cityFor(strip.primaryAirport)} — {capacityPhrase}.
+            your aircraft is working its way toward you through {cityFor(strip.primaryAirport)} ({capacityPhrase}).
             every hour it loses there lands on your departure.
           </p>
           <div className="strip-rotation" aria-label="Upstream aircraft rotation">
@@ -145,6 +145,26 @@ export function AirfieldWorld({
             ))}
           </div>
         </div>
+
+        {cascade.alternatives.length > 0 && (
+          <div className="strip-cedar" aria-label="Cedar verified backup flights">
+            <div className="strip-cedar-head">
+              <span>cedar backup check</span>
+              <button type="button" className="strip-cedar-link" onClick={() => onNavigate("/audit")}>
+                audit log
+              </button>
+            </div>
+            <div className="strip-cedar-list">
+              {cascade.alternatives.map((alt) => (
+                <div key={alt.flight} className={`strip-cedar-row ${alt.cedar_decision === "ALLOW" ? "allow" : "deny"}`}>
+                  <strong>{alt.flight}</strong>
+                  <span>{alt.upstream_origin} · ₹{alt.fare_delta_inr}</span>
+                  <em>{alt.cedar_decision}</em>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="strip-actions">
           <button type="button" className="primary-action" onClick={onOpenGateHold} disabled={loading}>
@@ -175,7 +195,7 @@ export function AirfieldWorld({
               <dd>geographic only</dd>
             </div>
           </dl>
-          <p className="readout-honesty">no operational state known for this field — positions and runway geometry are real, everything else is theater</p>
+          <p className="readout-honesty">no operational state known for this field: positions and runway geometry are real, everything else is theater</p>
           <div className="readout-ops">
             {opsAirport === selectedIcao ? (
               <>
@@ -244,14 +264,15 @@ export function AirfieldWorld({
       {(opsAirport || trackingActive) && (
         <div className="immersive-hint" aria-hidden="true">
           {trackingActive
-            ? "drag · scan the sky — scroll · zoom — esc · release aircraft"
-            : "drag · look around — scroll · zoom — click an aircraft to enter cockpit — esc · exit tower"}
+            ? "drag to scan the sky · scroll to zoom · esc to release aircraft"
+            : "drag to look around · scroll to zoom · click an aircraft to enter cockpit · esc to exit tower"}
         </div>
       )}
 
       <footer className="provenance-strip" aria-label="Data provenance">
         <span>
-          {cascade.mode === "live" ? "live weather" : "archived weather replay"} · modeled rotations · schematic traffic
+          {cascade.mode === "live" ? "live weather" : "archived weather replay"} ·{" "}
+          {cascade.observed_not_scheduled ? "observed ads-b tail" : "modeled rotations"} · schematic traffic
         </span>
       </footer>
     </section>

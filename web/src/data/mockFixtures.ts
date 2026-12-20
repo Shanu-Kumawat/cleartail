@@ -46,6 +46,10 @@ const OBSERVED_ROTATIONS = new Map<string, ObservedRotationBake>(
   (observedRotationsFixture.rotations as unknown as ObservedRotationBake[]).map((entry) => [entry.flight, entry])
 );
 
+export function isObservedTail(flight: string): boolean {
+  return OBSERVED_ROTATIONS.has(flight.trim().toUpperCase());
+}
+
 export interface FlightOption {
   flight: string;
   label: string;
@@ -311,7 +315,7 @@ export function buildMockCascade(flight: string, mode: DemoMode): CascadeRespons
 
   let runningDelay = 0;
   const hops = option.hops.map((h, idx) => {
-    const snap = byIcao.get(h.airport)!;
+    const snap = byIcao.get(h.airport) ?? airports[0];
     const localQueue = snap.lvp_active ? (snap.rvr_m < 175 ? 155 : 120) : 0;
     const absorbed = idx > 0 ? Math.min(runningDelay, h.slack_min) : 0;
     runningDelay = Math.max(0, runningDelay - absorbed) + localQueue;
@@ -341,8 +345,15 @@ export function buildMockCascade(flight: string, mode: DemoMode): CascadeRespons
     mode,
     provenance: {
       weather: "REPLAY_ARCHIVE",
-      rotation: "PUBLISHED_ROTATION_MODEL",
+      rotation: observed ? "ADSB_LOL_ARCHIVE_RECONSTRUCTION" : "PUBLISHED_ROTATION_MODEL",
     },
+    ...(observed
+      ? {
+          observed_callsigns: observed.observed_callsigns,
+          leg_callsigns: observed.leg_callsigns,
+          observed_not_scheduled: true,
+        }
+      : {}),
     airline_board_status: "ON_TIME",
     cleartail_status: hasDelay ? "CASCADE_DELAY_LIKELY" : "ON_SCHEDULE",
     projected_delay_min: runningDelay,
@@ -353,7 +364,9 @@ export function buildMockCascade(flight: string, mode: DemoMode): CascadeRespons
     fog_lift_eta_ist: firstFogSnap?.fog_lift_ist ?? null,
     hops,
     alternatives: (SAMPLE_CASCADE_FIXTURE).alternatives,
-    data_source_label: "CONTRACT_FIXTURE_FALLBACK",
+    data_source_label: observed
+      ? "REPLAY_ARCHIVE; tail rotation ADSB_LOL_ARCHIVE_RECONSTRUCTION"
+      : "CONTRACT_FIXTURE_FALLBACK",
   };
 }
 

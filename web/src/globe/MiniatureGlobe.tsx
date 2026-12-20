@@ -774,17 +774,16 @@ export default function MiniatureGlobe({ airports, cascade, onSelectAirport, wea
         },
       });
       viewerRef.current = viewer;
-      // verification harness handle — lets headless checks project entity
-      // positions instead of guessing at click coordinates
-      (window as unknown as { __ctViewer?: Cesium.Viewer }).__ctViewer = viewer;
       if (host.parentElement) {
         detectionRef.current = new DetectionOverlayManager(viewer, host.parentElement);
       }
       if (import.meta.env.DEV) {
         const debugWindow = window as unknown as {
+          __ctViewer?: Cesium.Viewer;
           __cleartailViewer?: Cesium.Viewer;
           __cleartailCesium?: typeof Cesium;
         };
+        debugWindow.__ctViewer = viewer;
         debugWindow.__cleartailViewer = viewer;
         debugWindow.__cleartailCesium = Cesium;
       }
